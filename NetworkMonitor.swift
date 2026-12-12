@@ -13,10 +13,15 @@ final class NetworkMonitor: ObservableObject {
     @Published var isQuittingCodex: Bool = false
     @Published var codexQuitFeedback: String? = nil
 
-    @Published var refreshInterval: Int = 30 {
+    @Published var refreshInterval: Int = 300 {
         didSet {
             UserDefaults.standard.set(refreshInterval, forKey: "netguard.refreshInterval")
             restartTimer()
+        }
+    }
+    @Published var stealthMode: Bool = true {
+        didSet {
+            UserDefaults.standard.set(stealthMode, forKey: "netguard.stealthMode")
         }
     }
     @Published var baselineIP: String {
@@ -43,6 +48,9 @@ final class NetworkMonitor: ObservableObject {
     @Published var consoleSelectedTab: Int = 0
 
     private var isInitializing = true
+    private var ipIntelCache: [String: IPIntelligence] = [:]
+    private var lastFullWS: EndpointProbe?
+    private var lastFullStatus: OpenAIStatusProbe?
     private var recentIPs: [String] = []
     private var ipChanges: Int = 0
     private var lastObservedIP: String?
@@ -52,6 +60,17 @@ final class NetworkMonitor: ObservableObject {
 
     nonisolated private static let unsupportedRegions: Set<String> = [
         "CN", "HK", "MO", "RU", "BY", "KP", "IR", "SY", "CU", "VE", "AF"
+    ]
+
+    nonisolated private static let hostingKeywords: [String] = [
+        "linode", "akamai connected cloud", "digitalocean", "vultr", "choopa",
+        "hetzner", "ovh", "amazon", "aws", "google cloud", "google llc",
+        "microsoft corporation", "azure", "oracle", "alibaba", "aliyun",
+        "tencent", "cyberjet", "cyberverse", "hurricane electric", "datacamp",
+        "m247", "leaseweb", "contabo", "dmit", "racknerd", "hostinger",
+        "bandwagon", "it7", "zenlayer", "cloudflare", "scaleway", "upcloud",
+        "kamatera", "quadranet", "colocrossing", "psychz", "sharktech", "cogent",
+        "hosting", "datacenter", "data center", "cloud", "vps", "server", "proxy", "vpn"
     ]
 
     nonisolated static var launchAgentURL: URL {
@@ -69,6 +88,9 @@ final class NetworkMonitor: ObservableObject {
                 self.refreshInterval = saved
             }
         }
+        if UserDefaults.standard.object(forKey: "netguard.stealthMode") != nil {
+            self.stealthMode = UserDefaults.standard.bool(forKey: "netguard.stealthMode")
+        }
         if UserDefaults.standard.object(forKey: "netguard.alertSound") != nil {
             self.alertSoundOnDanger = UserDefaults.standard.bool(forKey: "netguard.alertSound")
         }
@@ -85,7 +107,7 @@ final class NetworkMonitor: ObservableObject {
         self.isInitializing = false
 
         restartTimer()
-        Task { await checkNow() }
+        Task { await checkNow(forceFull: false) }
     }
 
     // MARK: - Launch at Login (macOS LaunchAgent)
@@ -119,7 +141,7 @@ final class NetworkMonitor: ObservableObject {
         guard refreshInterval > 0 else { return }
         timer = Timer.scheduledTimer(withTimeInterval: TimeInterval(refreshInterval), repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
-                await self?.checkNow()
+                await self?.checkNow(forceFull: false)
             }
         }
     }
@@ -145,6 +167,8 @@ final class NetworkMonitor: ObservableObject {
         history.removeAll()
     }
 
+    // MARK: - Safe Quit Codex / ChatGPT
+
     func refreshCodexStatus() async {
         let count = await Task.detached(priority: .userInitiated) {
             Self.countCodexProcesses()
@@ -157,57 +181,68 @@ final class NetworkMonitor: ObservableObject {
         isQuittingCodex = true
         codexQuitFeedback = "正在优雅退出 ChatGPT / Codex..."
 
-        let (beforeCount, afterCount) = await Task.detached(priority: .userInitiated) { () -> (Int, Int) in
-            let before = Self.countCodexProcesses()
-            if before == 0 {
-                Self.cleanupStaleCodexLocks()
-                return (0, 0)
-            }
+        let beforeCount = await Task.detached(priority: .userInitiated) {
+            Self.countCodexProcesses()
+        }.value
 
-            // Step 1: Graceful AppleScript quit so SQLite & prefs flush cleanly
+        if beforeCount == 0 {
+            await Task.detached(priority: .userInitiated) {
+                Self.cleanupStaleCodexLocks()
+            }.value
+            self.codexProcessCount = 0
+            self.isQuittingCodex = false
+            self.codexQuitFeedback = "已完全退出（0 个后台进程），可放心切网"
+            scheduleFeedbackClear()
+            return
+        }
+
+        // Step 1: Graceful AppleScript quit
+        await Task.detached(priority: .userInitiated) {
             _ = Self.runShell("/usr/bin/osascript", ["-e", "tell application \"ChatGPT\" to quit"], timeout: 4.0)
-            Thread.sleep(forTimeInterval: 1.5)
+        }.value
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
 
-            // Step 2: SIGTERM any lingering ChatGPT / Codex / CUA helper processes
-            var remaining = Self.findCodexPIDs()
-            if !remaining.isEmpty {
-                for pid in remaining {
-                    _ = Self.runShell("/bin/kill", ["-TERM", "\(pid)"], timeout: 2.0)
-                }
-                Thread.sleep(forTimeInterval: 1.2)
+        // Step 2: SIGTERM remaining helper processes
+        let afterGraceful = await Task.detached(priority: .userInitiated) { () -> Int in
+            let pids = Self.findCodexPIDs()
+            for pid in pids {
+                _ = Self.runShell("/bin/kill", ["-TERM", "\(pid)"], timeout: 2.0)
             }
+            return pids.count
+        }.value
+        if afterGraceful > 0 {
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+        }
 
-            // Step 3: SIGKILL any stubborn survivors
-            remaining = Self.findCodexPIDs()
-            if !remaining.isEmpty {
-                for pid in remaining {
-                    _ = Self.runShell("/bin/kill", ["-KILL", "\(pid)"], timeout: 2.0)
-                }
-                Thread.sleep(forTimeInterval: 0.4)
+        // Step 3: SIGKILL stubborn survivors + clean locks
+        let afterCount = await Task.detached(priority: .userInitiated) { () -> Int in
+            let pids = Self.findCodexPIDs()
+            for pid in pids {
+                _ = Self.runShell("/bin/kill", ["-KILL", "\(pid)"], timeout: 2.0)
             }
-
-            // Step 4: Clean up stale SingletonLock files if fully stopped
-            let after = Self.countCodexProcesses()
-            if after == 0 {
+            if !pids.isEmpty {
+                usleep(400_000)
+            }
+            let remaining = Self.countCodexProcesses()
+            if remaining == 0 {
                 Self.cleanupStaleCodexLocks()
             }
-            return (before, after)
+            return remaining
         }.value
 
         self.codexProcessCount = afterCount
         self.isQuittingCodex = false
 
         if afterCount == 0 {
-            if beforeCount == 0 {
-                self.codexQuitFeedback = "已完全退出（0 个后台进程），可放心切网"
-            } else {
-                self.codexQuitFeedback = "已安全清理 \(beforeCount) 个进程，可放心切网"
-                NSSound(named: NSSound.Name("Glass"))?.play()
-            }
+            self.codexQuitFeedback = "已安全清理 \(beforeCount) 个进程，可放心切网"
+            NSSound(named: NSSound.Name("Glass"))?.play()
         } else {
             self.codexQuitFeedback = "仍有 \(afterCount) 个进程未退出，请重试"
         }
+        scheduleFeedbackClear()
+    }
 
+    private func scheduleFeedbackClear() {
         let currentMsg = self.codexQuitFeedback
         DispatchQueue.main.asyncAfter(deadline: .now() + 6.0) { [weak self] in
             Task { @MainActor [weak self] in
@@ -259,14 +294,18 @@ final class NetworkMonitor: ObservableObject {
         }
     }
 
+    // MARK: - Recompute & Probe
+
     private func recomputeRiskForCurrentSnapshot() {
         guard let s = snapshot else { return }
         let (score, level, findings, drift) = Self.evaluateRisk(
+            probeMode: s.probeMode,
             proxy: s.proxy,
             chatgpt: s.chatgptTrace,
             general: s.generalTrace,
             ws: s.wsProbe,
             status: s.openaiStatus,
+            ipIntel: s.ipIntel,
             baselineIP: baselineIP,
             baselineLoc: baselineLoc,
             ipChangeCount: ipChanges,
@@ -274,11 +313,13 @@ final class NetworkMonitor: ObservableObject {
         )
         snapshot = NetworkSnapshot(
             timestamp: s.timestamp,
+            probeMode: s.probeMode,
             proxy: s.proxy,
             chatgptTrace: s.chatgptTrace,
             generalTrace: s.generalTrace,
             wsProbe: s.wsProbe,
             openaiStatus: s.openaiStatus,
+            ipIntel: s.ipIntel,
             riskScore: score,
             riskLevel: level,
             findings: findings,
@@ -287,29 +328,68 @@ final class NetworkMonitor: ObservableObject {
         )
     }
 
-    func checkNow() async {
+    func checkNow(forceFull: Bool = true) async {
         guard !isChecking else { return }
         isChecking = true
         defer { isChecking = false }
 
+        let useStealth = stealthMode && !forceFull
+        let activeMode: ProbeMode = useStealth ? .stealth : .full
         let currentBaselineIP = baselineIP
+        let cachedIntel = ipIntelCache
+        let cachedWS = lastFullWS
+        let cachedStatus = lastFullStatus
 
         let result = await Task.detached(priority: .userInitiated) {
             let proxy = Self.detectLocalProxy()
             let proxyArg = proxy.proxyAddress
             let codexCount = Self.countCodexProcesses()
 
-            async let cgTask = Self.probeTrace(url: "https://chatgpt.com/cdn-cgi/trace", proxy: proxyArg)
-            async let genTask = Self.probeTrace(url: "https://www.cloudflare.com/cdn-cgi/trace", proxy: proxyArg)
-            async let wsTask = Self.probeEndpoint(url: "https://ws.chatgpt.com/", proxy: proxyArg)
-            async let statusTask = Self.probeOpenAIStatus(proxy: proxyArg)
+            if useStealth {
+                // Stealth mode: ONLY query Cloudflare edge (zero OpenAI domain hits!)
+                let gen = await Self.probeTrace(url: "https://www.cloudflare.com/cdn-cgi/trace", proxy: proxyArg)
+                let primaryIP = gen.ip
+                let intel: IPIntelligence
+                if !primaryIP.isEmpty, let hit = cachedIntel[primaryIP], hit.ok {
+                    intel = hit
+                } else if !primaryIP.isEmpty {
+                    intel = await Self.probeIPIntelligence(ip: primaryIP, proxy: proxyArg)
+                } else {
+                    intel = .empty
+                }
+                let ws = cachedWS ?? EndpointProbe(ok: true, httpCode: 0, tlsSeconds: 0, ttfbSeconds: 0, totalSeconds: 0, errorMessage: nil)
+                let st = cachedStatus ?? OpenAIStatusProbe(ok: false, indicator: "stealth", description: "静默模式未探测")
+                return (proxy, gen, gen, ws, st, intel, codexCount)
+            } else {
+                // Full probe: Cloudflare + ChatGPT trace + WS + OpenAI status + IP ASN intel
+                async let cgTask = Self.probeTrace(url: "https://chatgpt.com/cdn-cgi/trace", proxy: proxyArg)
+                async let genTask = Self.probeTrace(url: "https://www.cloudflare.com/cdn-cgi/trace", proxy: proxyArg)
+                async let wsTask = Self.probeEndpoint(url: "https://ws.chatgpt.com/", proxy: proxyArg)
+                async let statusTask = Self.probeOpenAIStatus(proxy: proxyArg)
 
-            let (cg, gen, ws, status) = await (cgTask, genTask, wsTask, statusTask)
-            return (proxy, cg, gen, ws, status, codexCount)
+                let (cg, gen, ws, status) = await (cgTask, genTask, wsTask, statusTask)
+                let primaryIP = cg.ok && !cg.ip.isEmpty ? cg.ip : gen.ip
+                let intel: IPIntelligence
+                if !primaryIP.isEmpty, let hit = cachedIntel[primaryIP], hit.ok {
+                    intel = hit
+                } else if !primaryIP.isEmpty {
+                    intel = await Self.probeIPIntelligence(ip: primaryIP, proxy: proxyArg)
+                } else {
+                    intel = .empty
+                }
+                return (proxy, cg, gen, ws, status, intel, codexCount)
+            }
         }.value
 
-        let (proxy, cg, gen, ws, status, codexCount) = result
+        let (proxy, cg, gen, ws, status, intel, codexCount) = result
         self.codexProcessCount = codexCount
+        if intel.ok && !intel.ip.isEmpty {
+            self.ipIntelCache[intel.ip] = intel
+        }
+        if activeMode == .full {
+            self.lastFullWS = ws
+            self.lastFullStatus = status
+        }
 
         var crossCountryJump = false
         var ipJustChanged = false
@@ -332,17 +412,16 @@ final class NetworkMonitor: ObservableObject {
             }
         }
 
-        let effectiveBaselineIP = baselineIP
-        let effectiveBaselineLoc = baselineLoc
-
         let (score, level, findings, drift) = Self.evaluateRisk(
+            probeMode: activeMode,
             proxy: proxy,
             chatgpt: cg,
             general: gen,
             ws: ws,
             status: status,
-            baselineIP: effectiveBaselineIP,
-            baselineLoc: effectiveBaselineLoc,
+            ipIntel: intel,
+            baselineIP: baselineIP,
+            baselineLoc: baselineLoc,
             ipChangeCount: ipChanges,
             crossCountryJump: crossCountryJump
         )
@@ -355,11 +434,13 @@ final class NetworkMonitor: ObservableObject {
         let now = Date()
         let snap = NetworkSnapshot(
             timestamp: now,
+            probeMode: activeMode,
             proxy: proxy,
             chatgptTrace: cg,
             generalTrace: gen,
             wsProbe: ws,
             openaiStatus: status,
+            ipIntel: intel,
             riskScore: score,
             riskLevel: level,
             findings: findings,
@@ -378,12 +459,15 @@ final class NetworkMonitor: ObservableObject {
 
         let logEntry = ProbeLogEntry(
             timestamp: now,
+            probeMode: activeMode,
             ip: cg.ok ? cg.ip : "不可达",
             loc: cg.ok ? cg.loc : "--",
             colo: cg.ok ? cg.colo : "--",
             isIPv6: cg.isIPv6,
+            ipCategory: intel.category,
+            asnLabel: intel.ok ? intel.shortOrgLabel : "--",
             chatgptTtfbMs: cg.ok ? cg.ttfbSeconds * 1000.0 : 0,
-            wsTtfbMs: ws.ok ? ws.ttfbSeconds * 1000.0 : 0,
+            wsTtfbMs: (activeMode == .full && ws.ok) ? ws.ttfbSeconds * 1000.0 : 0,
             proxyMode: proxy.modeLabel,
             riskScore: score,
             riskLevel: level,
@@ -397,11 +481,13 @@ final class NetworkMonitor: ObservableObject {
     // MARK: - Risk Engine
 
     nonisolated static func evaluateRisk(
+        probeMode: ProbeMode = .full,
         proxy: LocalProxyState,
         chatgpt: TraceProbe,
         general: TraceProbe,
         ws: EndpointProbe,
         status: OpenAIStatusProbe,
+        ipIntel: IPIntelligence = .empty,
         baselineIP: String,
         baselineLoc: String,
         ipChangeCount: Int,
@@ -415,7 +501,7 @@ final class NetworkMonitor: ObservableObject {
             score += 75
             findings.append(RiskFinding(
                 level: .danger,
-                title: "无法连接 chatgpt.com",
+                title: probeMode == .stealth ? "无法连接外网检测节点" : "无法连接 chatgpt.com",
                 detail: chatgpt.errorMessage ?? "请求超时或被拦截，请检查代理节点"
             ))
         } else {
@@ -440,9 +526,30 @@ final class NetworkMonitor: ObservableObject {
                     score += 45
                     findings.append(RiskFinding(
                         level: .danger,
-                        title: "ChatGPT 出口为 IPv6",
+                        title: "出口为 IPv6",
                         detail: "机场共享/随机 IPv6 极易触发风控，建议关闭 IPv6 使用固定 IPv4"
                     ))
+                }
+            }
+
+            if ipIntel.ok {
+                switch ipIntel.category {
+                case .proxy:
+                    score += 40
+                    findings.append(RiskFinding(
+                        level: .danger,
+                        title: "出口为高危代理/机场段 IP (\(ipIntel.shortOrgLabel))",
+                        detail: "IP 情报库标记为已知 Proxy/VPN 段，极易触发 AI 降智或验证"
+                    ))
+                case .hosting:
+                    score += 25
+                    findings.append(RiskFinding(
+                        level: .caution,
+                        title: "出口为商业机房 / VPS IP (\(ipIntel.shortOrgLabel))",
+                        detail: "非住宅 ISP 宽带段，共享人数较多时易被风控，建议换原生家宽"
+                    ))
+                case .residential, .mobile, .unknown:
+                    break
                 }
             }
 
@@ -474,7 +581,7 @@ final class NetworkMonitor: ObservableObject {
                 ))
             }
 
-            if general.ok && !general.ip.isEmpty && general.ip != chatgpt.ip {
+            if probeMode == .full && general.ok && !general.ip.isEmpty && general.ip != chatgpt.ip {
                 let sameCountry = general.loc == chatgpt.loc
                 score += sameCountry ? 20 : 40
                 findings.append(RiskFinding(
@@ -495,7 +602,7 @@ final class NetworkMonitor: ObservableObject {
                 score += 15
                 findings.append(RiskFinding(
                     level: .caution,
-                    title: String(format: "ChatGPT 延迟偏高 (%.2fs)", chatgpt.ttfbSeconds),
+                    title: String(format: "网络延迟偏高 (%.2fs)", chatgpt.ttfbSeconds),
                     detail: "晚高峰轻微拥堵，回复可能略慢"
                 ))
             }
@@ -517,29 +624,31 @@ final class NetworkMonitor: ObservableObject {
             ))
         }
 
-        if !ws.ok {
-            score += 20
-            findings.append(RiskFinding(
-                level: .caution,
-                title: "ws.chatgpt.com 流式通道异常",
-                detail: ws.errorMessage ?? "流式推送不可达，回复可能卡在正在思考"
-            ))
-        } else if ws.ttfbSeconds >= 3.0 {
-            score += 12
-            findings.append(RiskFinding(
-                level: .caution,
-                title: String(format: "流式通道延迟偏高 (%.2fs)", ws.ttfbSeconds),
-                detail: "ws.chatgpt.com 响应较慢"
-            ))
-        }
+        if probeMode == .full {
+            if !ws.ok {
+                score += 20
+                findings.append(RiskFinding(
+                    level: .caution,
+                    title: "ws.chatgpt.com 流式通道异常",
+                    detail: ws.errorMessage ?? "流式推送不可达，回复可能卡在正在思考"
+                ))
+            } else if ws.ttfbSeconds >= 3.0 {
+                score += 12
+                findings.append(RiskFinding(
+                    level: .caution,
+                    title: String(format: "流式通道延迟偏高 (%.2fs)", ws.ttfbSeconds),
+                    detail: "ws.chatgpt.com 响应较慢"
+                ))
+            }
 
-        if status.ok && status.indicator != "none" {
-            score += 20
-            findings.append(RiskFinding(
-                level: .caution,
-                title: "OpenAI 官方服务波动",
-                detail: status.description
-            ))
+            if status.ok && status.indicator != "none" {
+                score += 20
+                findings.append(RiskFinding(
+                    level: .caution,
+                    title: "OpenAI 官方服务波动",
+                    detail: status.description
+                ))
+            }
         }
 
         let clamped = min(100, max(0, score))
@@ -553,14 +662,94 @@ final class NetworkMonitor: ObservableObject {
         }
 
         if findings.isEmpty {
+            let intelTag = ipIntel.ok ? "\(ipIntel.category.badgeText) (\(ipIntel.asn))" : "IPv4"
+            let modeNote = probeMode == .stealth ? "静默巡检零 OpenAI 触达" : "无分流劫持"
             findings.append(RiskFinding(
                 level: .safe,
                 title: "环境纯净且稳定",
-                detail: "固定 \(chatgpt.loc) IPv4、TUN 正常、无分流劫持、延迟良好"
+                detail: "固定 \(chatgpt.loc) \(intelTag)、TUN 正常、\(modeNote)、延迟良好"
             ))
         }
 
         return (clamped, level, findings, drift)
+    }
+
+    // MARK: - IP ASN / Residential Intelligence
+
+    nonisolated static func classifyIPCategory(isHosting: Bool, isProxy: Bool, isMobile: Bool, text: String) -> IPNetworkCategory {
+        if isProxy { return .proxy }
+        let lower = text.lowercased()
+        if isHosting || hostingKeywords.contains(where: { lower.contains($0) }) {
+            return .hosting
+        }
+        if isMobile { return .mobile }
+        return .residential
+    }
+
+    nonisolated static func probeIPIntelligence(ip: String, proxy: String?) async -> IPIntelligence {
+        // Primary: ip-api.com (provides ASN, ISP, hosting, proxy, mobile flags for free)
+        var args = ["-sS", "--max-time", "6"]
+        if let proxy = proxy {
+            args.append(contentsOf: ["-x", proxy])
+        }
+        args.append("http://ip-api.com/json/\(ip)?fields=status,countryCode,regionName,city,isp,org,as,asname,hosting,proxy,mobile")
+
+        let (code, out) = runShell("/usr/bin/curl", args, timeout: 7.5)
+        if code == 0,
+           let data = out.data(using: .utf8),
+           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           (json["status"] as? String) == "success" {
+            let asField = json["as"] as? String ?? ""
+            let parts = asField.split(separator: " ", maxSplits: 1)
+            let asn = parts.first.map(String.init) ?? ""
+            let asOrg = parts.count > 1 ? String(parts[1]) : (json["org"] as? String ?? "")
+            let isp = json["isp"] as? String ?? ""
+            let city = json["city"] as? String ?? ""
+            let region = json["regionName"] as? String ?? ""
+            let cc = json["countryCode"] as? String ?? ""
+            let isHosting = json["hosting"] as? Bool ?? false
+            let isProxy = json["proxy"] as? Bool ?? false
+            let isMobile = json["mobile"] as? Bool ?? false
+            let combinedText = "\(asField) \(isp) \(json["org"] as? String ?? "")"
+            let cat = classifyIPCategory(isHosting: isHosting, isProxy: isProxy, isMobile: isMobile, text: combinedText)
+
+            return IPIntelligence(
+                ok: true, ip: ip, asn: asn, asOrg: asOrg, isp: isp,
+                city: city, region: region, countryCode: cc,
+                isHosting: isHosting, isProxy: isProxy, isMobile: isMobile,
+                category: cat
+            )
+        }
+
+        // Fallback: ipinfo.io
+        var fbArgs = ["-sS", "--max-time", "6"]
+        if let proxy = proxy {
+            fbArgs.append(contentsOf: ["-x", proxy])
+        }
+        fbArgs.append("https://ipinfo.io/\(ip)/json")
+
+        let (fbCode, fbOut) = runShell("/usr/bin/curl", fbArgs, timeout: 7.5)
+        if fbCode == 0,
+           let data = fbOut.data(using: .utf8),
+           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            let orgField = json["org"] as? String ?? ""
+            let parts = orgField.split(separator: " ", maxSplits: 1)
+            let asn = parts.first.map(String.init) ?? ""
+            let asOrg = parts.count > 1 ? String(parts[1]) : orgField
+            let city = json["city"] as? String ?? ""
+            let region = json["region"] as? String ?? ""
+            let cc = json["country"] as? String ?? ""
+            let cat = classifyIPCategory(isHosting: false, isProxy: false, isMobile: false, text: orgField)
+
+            return IPIntelligence(
+                ok: !orgField.isEmpty, ip: ip, asn: asn, asOrg: asOrg, isp: asOrg,
+                city: city, region: region, countryCode: cc,
+                isHosting: cat == .hosting, isProxy: cat == .proxy, isMobile: false,
+                category: orgField.isEmpty ? .unknown : cat
+            )
+        }
+
+        return .empty
     }
 
     // MARK: - System & Network Probes
@@ -581,7 +770,7 @@ final class NetworkMonitor: ObservableObject {
 
         let deadline = Date().addingTimeInterval(timeout)
         while proc.isRunning && Date() < deadline {
-            Thread.sleep(forTimeInterval: 0.03)
+            usleep(30_000)
         }
         if proc.isRunning {
             proc.terminate()

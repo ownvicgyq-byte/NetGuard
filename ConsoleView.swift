@@ -36,11 +36,11 @@ struct ConsoleView: View {
                 Spacer()
 
                 Button {
-                    Task { await monitor.checkNow() }
+                    Task { await monitor.checkNow(forceFull: true) }
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "arrow.clockwise")
-                        Text(monitor.isChecking ? "检测中..." : "立即检测")
+                        Text(monitor.isChecking ? "检测中..." : "全量检测")
                     }
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(.white)
@@ -114,11 +114,14 @@ struct ConsoleView: View {
 
                         // Exit IP & Routing Card
                         VStack(alignment: .leading, spacing: 8) {
-                            HStack {
-                                Text("ChatGPT 实时出口")
+                            HStack(spacing: 6) {
+                                Text(snap.probeMode == .stealth ? "实时出口 (静默巡检)" : "ChatGPT 实时出口 (全量)")
                                     .font(.system(size: 11, weight: .semibold))
                                     .foregroundColor(.white.opacity(0.6))
                                 Spacer()
+                                if snap.ipIntel.ok {
+                                    tagPill(snap.ipIntel.category.badgeText, color: snap.ipIntel.category.color)
+                                }
                                 if snap.chatgptTrace.ok {
                                     tagPill(snap.chatgptTrace.isIPv6 ? "IPv6 高危" : "固定 IPv4", color: snap.chatgptTrace.isIPv6 ? RiskLevel.danger.color : RiskLevel.safe.color)
                                     tagPill("\(snap.chatgptTrace.loc) · \(snap.chatgptTrace.colo)", color: .cyan)
@@ -126,10 +129,18 @@ struct ConsoleView: View {
                             }
 
                             HStack(spacing: 8) {
-                                Text(snap.chatgptTrace.ok ? snap.chatgptTrace.ip : "无法连接")
-                                    .font(.system(size: 20, weight: .bold, design: .monospaced))
-                                    .foregroundColor(snap.chatgptTrace.ok ? .white : RiskLevel.danger.color)
-                                    .textSelection(.enabled)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(snap.chatgptTrace.ok ? snap.chatgptTrace.ip : "无法连接")
+                                        .font(.system(size: 20, weight: .bold, design: .monospaced))
+                                        .foregroundColor(snap.chatgptTrace.ok ? .white : RiskLevel.danger.color)
+                                        .textSelection(.enabled)
+                                    if snap.ipIntel.ok {
+                                        Text("\(snap.ipIntel.shortOrgLabel)\(snap.ipIntel.locationLabel.isEmpty ? "" : " · \(snap.ipIntel.locationLabel)")")
+                                            .font(.system(size: 11, design: .monospaced))
+                                            .foregroundColor(snap.ipIntel.category.color.opacity(0.92))
+                                            .lineLimit(1)
+                                    }
+                                }
                                 Spacer()
                                 Button {
                                     monitor.lockCurrentIPAsBaseline()
@@ -148,12 +159,12 @@ struct ConsoleView: View {
 
                             HStack(spacing: 16) {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("普通流量出口 (Cloudflare)")
+                                    Text(snap.probeMode == .stealth ? "隐蔽静默模式状态" : "普通流量出口 (Cloudflare)")
                                         .font(.system(size: 10))
                                         .foregroundColor(.white.opacity(0.5))
-                                    Text(snap.generalTrace.ok ? "\(snap.generalTrace.ip) (\(snap.generalTrace.loc))" : "检测失败")
-                                        .font(.system(size: 12, weight: .medium, design: .monospaced))
-                                        .foregroundColor(.white.opacity(0.88))
+                                    Text(snap.probeMode == .stealth ? "定时巡检零 OpenAI 触达（点右上角可全量检测）" : (snap.generalTrace.ok ? "\(snap.generalTrace.ip) (\(snap.generalTrace.loc))" : "检测失败"))
+                                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                                        .foregroundColor(snap.probeMode == .stealth ? .cyan.opacity(0.9) : .white.opacity(0.88))
                                 }
                                 Spacer()
                                 VStack(alignment: .trailing, spacing: 2) {
@@ -175,16 +186,16 @@ struct ConsoleView: View {
                     // 4 Metrics Row
                     HStack(spacing: 10) {
                         statCard(
-                            title: "ChatGPT 响应",
+                            title: snap.probeMode == .stealth ? "外网响应 (CF)" : "ChatGPT 响应",
                             value: snap.chatgptTrace.ok ? ngFormatLatency(snap.chatgptTrace.ttfbSeconds) : "超时",
                             detail: snap.chatgptTrace.ok ? String(format: "TLS %.2fs · %@", snap.chatgptTrace.tlsSeconds, snap.chatgptTrace.httpVersion) : "无法建连",
                             color: snap.chatgptTrace.ok ? ngLatencyColor(snap.chatgptTrace.ttfbSeconds) : RiskLevel.danger.color
                         )
                         statCard(
                             title: "流式通道 WS",
-                            value: snap.wsProbe.ok ? ngFormatLatency(snap.wsProbe.ttfbSeconds) : "异常",
-                            detail: snap.wsProbe.ok ? String(format: "TLS %.2fs · HTTP %d", snap.wsProbe.tlsSeconds, snap.wsProbe.httpCode) : "ws.chatgpt.com",
-                            color: snap.wsProbe.ok ? ngLatencyColor(snap.wsProbe.ttfbSeconds) : RiskLevel.danger.color
+                            value: snap.probeMode == .stealth && snap.wsProbe.httpCode == 0 ? "静默跳过" : (snap.wsProbe.ok ? ngFormatLatency(snap.wsProbe.ttfbSeconds) : "异常"),
+                            detail: snap.probeMode == .stealth && snap.wsProbe.httpCode == 0 ? "手动全量检测时测试" : (snap.wsProbe.ok ? String(format: "TLS %.2fs · HTTP %d", snap.wsProbe.tlsSeconds, snap.wsProbe.httpCode) : "ws.chatgpt.com"),
+                            color: snap.probeMode == .stealth && snap.wsProbe.httpCode == 0 ? .cyan : (snap.wsProbe.ok ? ngLatencyColor(snap.wsProbe.ttfbSeconds) : RiskLevel.danger.color)
                         )
                         statCard(
                             title: "本地代理模式",
@@ -194,9 +205,9 @@ struct ConsoleView: View {
                         )
                         statCard(
                             title: "OpenAI 官方服务",
-                            value: snap.openaiStatus.ok ? (snap.openaiStatus.indicator == "none" ? "运行正常" : "服务波动") : "未获取",
+                            value: snap.openaiStatus.indicator == "stealth" ? "静默跳过" : (snap.openaiStatus.ok ? (snap.openaiStatus.indicator == "none" ? "运行正常" : "服务波动") : "未获取"),
                             detail: snap.openaiStatus.description,
-                            color: snap.openaiStatus.ok ? (snap.openaiStatus.indicator == "none" ? RiskLevel.safe.color : RiskLevel.caution.color) : .gray
+                            color: snap.openaiStatus.indicator == "stealth" ? .cyan : (snap.openaiStatus.ok ? (snap.openaiStatus.indicator == "none" ? RiskLevel.safe.color : RiskLevel.caution.color) : .gray)
                         )
                     }
 
@@ -336,12 +347,12 @@ struct ConsoleView: View {
 
             // Table Header
             HStack(spacing: 8) {
-                Text("时间").frame(width: 64, alignment: .leading)
-                Text("风险").frame(width: 62, alignment: .leading)
-                Text("出口 IP").frame(width: 145, alignment: .leading)
-                Text("地区").frame(width: 58, alignment: .leading)
-                Text("GPT延迟").frame(width: 66, alignment: .trailing)
-                Text("WS延迟").frame(width: 66, alignment: .trailing)
+                Text("时间").frame(width: 60, alignment: .leading)
+                Text("模式").frame(width: 38, alignment: .leading)
+                Text("风险").frame(width: 58, alignment: .leading)
+                Text("出口 IP").frame(width: 128, alignment: .leading)
+                Text("属性").frame(width: 60, alignment: .leading)
+                Text("延迟").frame(width: 60, alignment: .trailing)
                 Text("诊断摘要").frame(maxWidth: .infinity, alignment: .leading)
             }
             .font(.system(size: 11, weight: .semibold))
@@ -357,7 +368,12 @@ struct ConsoleView: View {
                             Text(timeFormatter.string(from: row.timestamp))
                                 .font(.system(size: 11, design: .monospaced))
                                 .foregroundColor(.white.opacity(0.65))
-                                .frame(width: 64, alignment: .leading)
+                                .frame(width: 60, alignment: .leading)
+
+                            Text(row.probeMode == .stealth ? "静默" : "全量")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundColor(row.probeMode == .stealth ? .cyan : .white.opacity(0.7))
+                                .frame(width: 38, alignment: .leading)
 
                             Text("\(row.riskLevel.rawValue) \(row.riskScore)")
                                 .font(.system(size: 10, weight: .bold, design: .monospaced))
@@ -366,27 +382,23 @@ struct ConsoleView: View {
                                 .padding(.vertical, 2)
                                 .background(row.riskLevel.color.opacity(0.15))
                                 .clipShape(Capsule())
-                                .frame(width: 62, alignment: .leading)
+                                .frame(width: 58, alignment: .leading)
 
-                            Text(ngShortIP(row.ip))
+                            Text("\(ngShortIP(row.ip)) (\(row.loc))")
                                 .font(.system(size: 11, design: .monospaced))
                                 .foregroundColor(row.isIPv6 ? RiskLevel.danger.color : .white.opacity(0.9))
-                                .frame(width: 145, alignment: .leading)
+                                .lineLimit(1)
+                                .frame(width: 128, alignment: .leading)
 
-                            Text("\(row.loc)/\(row.colo)")
-                                .font(.system(size: 11, design: .monospaced))
-                                .foregroundColor(.cyan.opacity(0.9))
-                                .frame(width: 58, alignment: .leading)
+                            Text(row.ipCategory.badgeText)
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundColor(row.ipCategory.color)
+                                .frame(width: 60, alignment: .leading)
 
                             Text(row.ok ? String(format: "%.0fms", row.chatgptTtfbMs) : "超时")
                                 .font(.system(size: 11, design: .monospaced))
                                 .foregroundColor(row.ok ? ngLatencyColor(row.chatgptTtfbMs / 1000.0) : RiskLevel.danger.color)
-                                .frame(width: 66, alignment: .trailing)
-
-                            Text(row.wsTtfbMs > 0 ? String(format: "%.0fms", row.wsTtfbMs) : "--")
-                                .font(.system(size: 11, design: .monospaced))
-                                .foregroundColor(.white.opacity(0.75))
-                                .frame(width: 66, alignment: .trailing)
+                                .frame(width: 60, alignment: .trailing)
 
                             Text(row.summary)
                                 .font(.system(size: 11))
@@ -461,7 +473,15 @@ struct ConsoleView: View {
                 }
 
                 // Probe & Baseline settings
-                settingsSection(title: "检测频率与安全基准 IP") {
+                settingsSection(title: "隐蔽巡检、检测频率与安全基准 IP") {
+                    Toggle("隐蔽静默巡检模式（定时检测不触达 OpenAI 域名）", isOn: $monitor.stealthMode)
+                        .font(.system(size: 13))
+                    Text("开启后，后台定时巡检只查本机代理/TUN、Cloudflare 出口 IP 与 ASN 家宽属性，完全不请求 chatgpt.com / ws.chatgpt.com；点击「全量检测」时才做全链路探测。")
+                        .font(.system(size: 11))
+                        .foregroundColor(.white.opacity(0.5))
+
+                    Divider().background(Color.white.opacity(0.08))
+
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
                             Text("自动检测间隔")

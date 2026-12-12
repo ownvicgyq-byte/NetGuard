@@ -31,6 +31,75 @@ enum RiskLevel: String, Sendable {
     }
 }
 
+enum IPNetworkCategory: String, Sendable {
+    case residential = "住宅/家宽"
+    case mobile = "移动蜂窝"
+    case hosting = "商业机房"
+    case proxy = "代理/机场段"
+    case unknown = "属性未知"
+
+    var badgeText: String {
+        switch self {
+        case .residential: return "家宽/ISP"
+        case .mobile: return "蜂窝网络"
+        case .hosting: return "商业机房"
+        case .proxy: return "高危代理"
+        case .unknown: return "属性未知"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .residential, .mobile: return RiskLevel.safe.color
+        case .hosting: return RiskLevel.caution.color
+        case .proxy: return RiskLevel.danger.color
+        case .unknown: return .gray
+        }
+    }
+}
+
+struct IPIntelligence: Sendable {
+    let ok: Bool
+    let ip: String
+    let asn: String        // e.g. "AS7922"
+    let asOrg: String      // e.g. "Comcast Cable Communications, LLC"
+    let isp: String
+    let city: String
+    let region: String
+    let countryCode: String
+    let isHosting: Bool
+    let isProxy: Bool
+    let isMobile: Bool
+    let category: IPNetworkCategory
+
+    var shortOrgLabel: String {
+        let base = !asOrg.isEmpty ? asOrg : isp
+        if !asn.isEmpty && !base.isEmpty {
+            return "\(asn) · \(base)"
+        }
+        if !base.isEmpty { return base }
+        if !asn.isEmpty { return asn }
+        return "未知运营商"
+    }
+
+    var locationLabel: String {
+        let parts = [city, region].filter { !$0.isEmpty }
+        return parts.joined(separator: ", ")
+    }
+
+    static let empty = IPIntelligence(
+        ok: false, ip: "", asn: "", asOrg: "", isp: "",
+        city: "", region: "", countryCode: "",
+        isHosting: false, isProxy: false, isMobile: false,
+        category: .unknown
+    )
+}
+
+enum ProbeMode: String, Sendable {
+    case full = "全量检测"
+    case stealth = "静默巡检"
+}
+
 struct RiskFinding: Identifiable, Sendable {
     let id = UUID()
     let level: RiskLevel
@@ -112,10 +181,13 @@ struct LatencySample: Identifiable, Sendable {
 struct ProbeLogEntry: Identifiable, Sendable {
     let id = UUID()
     let timestamp: Date
+    let probeMode: ProbeMode
     let ip: String
     let loc: String
     let colo: String
     let isIPv6: Bool
+    let ipCategory: IPNetworkCategory
+    let asnLabel: String
     let chatgptTtfbMs: Double
     let wsTtfbMs: Double
     let proxyMode: String
@@ -127,11 +199,13 @@ struct ProbeLogEntry: Identifiable, Sendable {
 
 struct NetworkSnapshot: Sendable {
     let timestamp: Date
+    let probeMode: ProbeMode
     let proxy: LocalProxyState
     let chatgptTrace: TraceProbe
     let generalTrace: TraceProbe
     let wsProbe: EndpointProbe
     let openaiStatus: OpenAIStatusProbe
+    let ipIntel: IPIntelligence
     let riskScore: Int
     let riskLevel: RiskLevel
     let findings: [RiskFinding]

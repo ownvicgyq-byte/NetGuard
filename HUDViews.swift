@@ -231,14 +231,14 @@ struct FloatingHUDView: View {
                 .help("打开控制台")
 
                 Button {
-                    Task { await monitor.checkNow() }
+                    Task { await monitor.checkNow(forceFull: true) }
                 } label: {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundColor(.white.opacity(0.72))
                 }
                 .buttonStyle(.plain)
-                .help("立即检测")
+                .help("立即全量检测")
 
                 Button(action: onToggleExpand) {
                     Image(systemName: "chevron.down.circle.fill")
@@ -331,18 +331,24 @@ struct FloatingHUDView: View {
                 if let snap = monitor.snapshot {
                     // Exit IP Card
                     VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Text("ChatGPT 出口 IP")
+                        HStack(spacing: 4) {
+                            Text(snap.probeMode == .stealth ? "当前出口 IP (静默)" : "ChatGPT 出口 IP")
                                 .font(.system(size: 10, weight: .medium))
                                 .foregroundColor(.white.opacity(0.55))
                             Spacer()
+                            if snap.ipIntel.ok {
+                                badge(
+                                    text: snap.ipIntel.category.badgeText,
+                                    color: snap.ipIntel.category.color
+                                )
+                            }
                             if snap.chatgptTrace.ok {
                                 badge(
                                     text: snap.chatgptTrace.isIPv6 ? "IPv6 ⚠" : "IPv4",
                                     color: snap.chatgptTrace.isIPv6 ? RiskLevel.danger.color : RiskLevel.safe.color
                                 )
                                 badge(
-                                    text: "\(snap.chatgptTrace.loc) · \(snap.chatgptTrace.colo)",
+                                    text: "\(snap.chatgptTrace.loc)·\(snap.chatgptTrace.colo)",
                                     color: Color.cyan
                                 )
                             }
@@ -375,20 +381,44 @@ struct FloatingHUDView: View {
                             }
                         }
 
+                        if snap.ipIntel.ok {
+                            HStack(spacing: 5) {
+                                Image(systemName: snap.ipIntel.category == .residential || snap.ipIntel.category == .mobile ? "house.fill" : "server.rack")
+                                    .font(.system(size: 9))
+                                    .foregroundColor(snap.ipIntel.category.color)
+                                Text(snap.ipIntel.shortOrgLabel)
+                                    .font(.system(size: 10, design: .monospaced))
+                                    .foregroundColor(.white.opacity(0.75))
+                                    .lineLimit(1)
+                                Spacer()
+                            }
+                            .allowsHitTesting(false)
+                        }
+
                         HStack(spacing: 6) {
-                            let genSame = snap.generalTrace.ok && snap.chatgptTrace.ok && snap.generalTrace.ip == snap.chatgptTrace.ip
-                            Image(systemName: genSame ? "checkmark.shield.fill" : "exclamationmark.triangle.fill")
-                                .font(.system(size: 10))
-                                .foregroundColor(genSame ? RiskLevel.safe.color : RiskLevel.caution.color)
-                            if snap.generalTrace.ok {
-                                Text(genSame ? "与普通出口一致（无劫持分流）" : "普通出口: \(ngShortIP(snap.generalTrace.ip)) (\(snap.generalTrace.loc))")
+                            if snap.probeMode == .stealth {
+                                Image(systemName: "eye.slash.fill")
                                     .font(.system(size: 10))
-                                    .foregroundColor(.white.opacity(0.7))
+                                    .foregroundColor(.cyan.opacity(0.85))
+                                Text("静默模式：未触达 OpenAI 域名")
+                                    .font(.system(size: 10))
+                                    .foregroundColor(.white.opacity(0.68))
                                     .lineLimit(1)
                             } else {
-                                Text("普通出口检测失败")
+                                let genSame = snap.generalTrace.ok && snap.chatgptTrace.ok && snap.generalTrace.ip == snap.chatgptTrace.ip
+                                Image(systemName: genSame ? "checkmark.shield.fill" : "exclamationmark.triangle.fill")
                                     .font(.system(size: 10))
-                                    .foregroundColor(.white.opacity(0.55))
+                                    .foregroundColor(genSame ? RiskLevel.safe.color : RiskLevel.caution.color)
+                                if snap.generalTrace.ok {
+                                    Text(genSame ? "与普通出口一致（无劫持分流）" : "普通出口: \(ngShortIP(snap.generalTrace.ip)) (\(snap.generalTrace.loc))")
+                                        .font(.system(size: 10))
+                                        .foregroundColor(.white.opacity(0.7))
+                                        .lineLimit(1)
+                                } else {
+                                    Text("普通出口检测失败")
+                                        .font(.system(size: 10))
+                                        .foregroundColor(.white.opacity(0.55))
+                                }
                             }
                             Spacer()
                             if !monitor.baselineIP.isEmpty {
@@ -406,16 +436,16 @@ struct FloatingHUDView: View {
                     // 2x2 Metrics Grid
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                         metricTile(
-                            title: "ChatGPT 响应",
+                            title: snap.probeMode == .stealth ? "外网响应 (CF)" : "ChatGPT 响应",
                             value: snap.chatgptTrace.ok ? ngFormatLatency(snap.chatgptTrace.ttfbSeconds) : "超时",
                             sub: snap.chatgptTrace.ok ? String(format: "TLS %.2fs", snap.chatgptTrace.tlsSeconds) : "请检查节点",
                             color: snap.chatgptTrace.ok ? ngLatencyColor(snap.chatgptTrace.ttfbSeconds) : RiskLevel.danger.color
                         )
                         metricTile(
                             title: "流式通道 WS",
-                            value: snap.wsProbe.ok ? ngFormatLatency(snap.wsProbe.ttfbSeconds) : "异常",
-                            sub: snap.wsProbe.ok ? String(format: "TLS %.2fs", snap.wsProbe.tlsSeconds) : "ws.chatgpt.com",
-                            color: snap.wsProbe.ok ? ngLatencyColor(snap.wsProbe.ttfbSeconds) : RiskLevel.danger.color
+                            value: snap.probeMode == .stealth && snap.wsProbe.httpCode == 0 ? "静默跳过" : (snap.wsProbe.ok ? ngFormatLatency(snap.wsProbe.ttfbSeconds) : "异常"),
+                            sub: snap.probeMode == .stealth && snap.wsProbe.httpCode == 0 ? "点全量检测可测" : (snap.wsProbe.ok ? String(format: "TLS %.2fs", snap.wsProbe.tlsSeconds) : "ws.chatgpt.com"),
+                            color: snap.probeMode == .stealth && snap.wsProbe.httpCode == 0 ? .cyan : (snap.wsProbe.ok ? ngLatencyColor(snap.wsProbe.ttfbSeconds) : RiskLevel.danger.color)
                         )
                         metricTile(
                             title: "本地代理模式",
@@ -425,9 +455,9 @@ struct FloatingHUDView: View {
                         )
                         metricTile(
                             title: "OpenAI 官方",
-                            value: snap.openaiStatus.ok ? (snap.openaiStatus.indicator == "none" ? "运行正常" : "服务波动") : "未获取",
-                            sub: snap.openaiStatus.ok ? "status.openai.com" : "状态页超时",
-                            color: snap.openaiStatus.ok ? (snap.openaiStatus.indicator == "none" ? RiskLevel.safe.color : RiskLevel.caution.color) : .gray
+                            value: snap.openaiStatus.indicator == "stealth" ? "静默跳过" : (snap.openaiStatus.ok ? (snap.openaiStatus.indicator == "none" ? "运行正常" : "服务波动") : "未获取"),
+                            sub: snap.openaiStatus.indicator == "stealth" ? "点全量检测刷新" : (snap.openaiStatus.ok ? "status.openai.com" : "状态页超时"),
+                            color: snap.openaiStatus.indicator == "stealth" ? .cyan : (snap.openaiStatus.ok ? (snap.openaiStatus.indicator == "none" ? RiskLevel.safe.color : RiskLevel.caution.color) : .gray)
                         )
                     }
                     .allowsHitTesting(false)
@@ -550,11 +580,11 @@ struct FloatingHUDView: View {
                     // Footer Controls
                     HStack(spacing: 6) {
                         Button {
-                            Task { await monitor.checkNow() }
+                            Task { await monitor.checkNow(forceFull: true) }
                         } label: {
                             HStack(spacing: 4) {
                                 Image(systemName: "arrow.clockwise")
-                                Text(monitor.isChecking ? "检测中" : "检测")
+                                Text(monitor.isChecking ? "检测中" : "全量检测")
                             }
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundColor(.white)
@@ -565,6 +595,7 @@ struct FloatingHUDView: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(monitor.isChecking)
+                        .help("手动执行完整检测（包含 ChatGPT / WS / OpenAI 官方状态）")
 
                         Button {
                             monitor.lockCurrentIPAsBaseline()

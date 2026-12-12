@@ -69,9 +69,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         menu.addItem(.separator())
 
-        let refreshItem = NSMenuItem(title: "立即检测网络", action: #selector(triggerRefresh), keyEquivalent: "r")
+        let refreshItem = NSMenuItem(title: "立即全量检测 (含 OpenAI)", action: #selector(triggerRefresh), keyEquivalent: "r")
         refreshItem.target = self
         menu.addItem(refreshItem)
+
+        let stealthItem = NSMenuItem(title: monitor.stealthMode ? "✓ 隐蔽静默巡检模式" : "开启 隐蔽静默巡检模式", action: #selector(toggleStealthMode), keyEquivalent: "")
+        stealthItem.target = self
+        menu.addItem(stealthItem)
 
         let quitCodexTitle = monitor.codexProcessCount > 0
             ? "一键安全完全退出 Codex (\(monitor.codexProcessCount) 进程)"
@@ -274,6 +278,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
             .store(in: &cancellables)
 
+        monitor.$stealthMode
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.rebuildMenu()
+            }
+            .store(in: &cancellables)
+
         monitor.$codexQuitFeedback
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
@@ -312,7 +323,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         setHudVisible(true)
         placePanelTopRight()
     }
-    @objc private func triggerRefresh() { Task { await monitor.checkNow() } }
+    @objc private func triggerRefresh() { Task { await monitor.checkNow(forceFull: true) } }
+    @objc private func toggleStealthMode() { monitor.stealthMode.toggle() }
     @objc private func safeQuitCodexAction() { Task { await monitor.safeQuitCodex() } }
     @objc private func lockBaseline() { monitor.lockCurrentIPAsBaseline() }
     @objc private func toggleLaunchAtLogin() { monitor.launchAtLogin.toggle() }
