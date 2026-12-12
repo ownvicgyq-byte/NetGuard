@@ -1,0 +1,6 @@
+.DS_Store
+AppIcon.iconset/
+*.app/
+*.icns
+*.tmp
+LiveProbeCheck.swift
