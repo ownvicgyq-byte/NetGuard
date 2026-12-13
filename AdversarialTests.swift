@@ -174,6 +174,70 @@ struct AdversarialTestRunner {
         if clashOK { passed += 1 }
         print("\(clashOK ? "PASS" : "FAIL") | 15. Clash 代理链递归解析 (OpenAI -> US-Auto -> US-Residential-01 [VLESS]) => \(resolved.group) -> \(resolved.node) [\(resolved.nodeType)]")
 
+        // Case 16: Clash /connections JSON Parsing & DIRECT Exclusion
+        total += 1
+        let mockConnJSON = """
+        {
+          "connections": [
+            {"id":"c1","upload":1000,"download":50000,"chains":["US-Residential-01","OpenAI"],"rule":"DOMAIN-SUFFIX","rulePayload":"chatgpt.com","metadata":{"process":"ChatGPT","processPath":"/Applications/ChatGPT.app","host":"chatgpt.com"}},
+            {"id":"c2","upload":2000,"download":800000,"chains":["DIRECT","国内直连"],"rule":"GEOIP","rulePayload":"CN","metadata":{"process":"WeChat","processPath":"/Applications/WeChat.app","host":"weixin.qq.com"}},
+            {"id":"c3","upload":500,"download":120000,"chains":["US-Residential-01","PROXY"],"rule":"MATCH","rulePayload":"","metadata":{"process":"nsurlsessiond","processPath":"","host":"cvws.icloud-content.com"}}
+          ]
+        }
+        """
+        let acc = TrafficAccumulator()
+        let t0 = Date()
+        let parsedConns = TrafficAccumulator.parseClashConnectionsJSON(mockConnJSON) ?? []
+        let s1 = acc.ingestClashConnections(parsedConns, now: t0, lang: .zh)
+        let c16OK = parsedConns.count == 3
+            && s1.sessionProxyTotalBytes == (1000 + 50000 + 500 + 120000)
+            && s1.sessionDirectBytes == (2000 + 800000)
+            && s1.apps.count == 2
+            && s1.apps.first?.processName == "nsurlsessiond"
+        if c16OK { passed += 1 }
+        print("\(c16OK ? "PASS" : "FAIL") | 16. Clash /connections 代理精算与 DIRECT 剔除 => 梯子 \(ngFormatBytes(s1.sessionProxyTotalBytes)) | 已剔除 DIRECT \(ngFormatBytes(s1.sessionDirectBytes))")
+
+        // Case 17: Multi-Tick Delta Accumulation Across Closed Connections (No Double-Count / No Lost Bytes)
+        total += 1
+        let tick2Conns = [
+            // c1 stayed open and grew by +500 up, +10000 down; c3 closed (should keep its 120500 bytes!)
+            ClashConnectionSample(id: "c1", upload: 1500, download: 60000, chains: ["US-Residential-01"], rule: "DOMAIN-SUFFIX(chatgpt.com)", processName: "ChatGPT", processPath: "", host: "chatgpt.com")
+        ]
+        let s2 = acc.ingestClashConnections(tick2Conns, now: t0.addingTimeInterval(2.0), lang: .zh)
+        let c17OK = s2.sessionProxyTotalBytes == (1500 + 60000 + 500 + 120000)
+            && s2.apps.count == 2
+            && abs(s2.downloadRateBps - 5000.0) < 1.0
+        if c17OK { passed += 1 }
+        print("\(c17OK ? "PASS" : "FAIL") | 17. 多周期连接差值累计与短连接防漏算 => 累计 \(s2.sessionProxyTotalBytes) B, 速率 \(ngFormatRate(s2.downloadRateBps))")
+
+        // Case 18: macOS nettop CSV Parsing & Multi-PID Delta Aggregation
+        total += 1
+        let netAcc = TrafficAccumulator()
+        let csv1 = ",bytes_in,bytes_out,\nChrome.100,500000,10000,\nChrome.101,300000,5000,\nWeChat.200,100000,2000,\n"
+        let csv2 = ",bytes_in,bytes_out,\nChrome.100,650000,15000,\nChrome.101,350000,5000,\nWeChat.200,100000,2000,\n"
+        _ = netAcc.ingestNettopSamples(TrafficAccumulator.parseNettopCSV(csv1), now: t0, lang: .zh)
+        let ns2 = netAcc.ingestNettopSamples(TrafficAccumulator.parseNettopCSV(csv2), now: t0.addingTimeInterval(2.0), lang: .zh)
+        let c18OK = ns2.engineMode == .systemNettop
+            && ns2.apps.count == 1
+            && ns2.apps.first?.processName == "Chrome"
+            && ns2.apps.first?.downloadBytes == 200_000
+            && ns2.apps.first?.uploadBytes == 5_000
+        if c18OK { passed += 1 }
+        print("\(c18OK ? "PASS" : "FAIL") | 18. macOS nettop CSV 解析与多 PID 增量聚合 => \(ns2.apps.first?.processName ?? "none") ↓\(ns2.apps.first?.downloadBytes ?? 0) B")
+
+        // Case 19: Clash DIRECT Rule Generator
+        total += 1
+        let r1 = TrafficAccumulator.makeDirectProcessRule(processName: "nsurlsessiond")
+        let r2 = TrafficAccumulator.makeDirectDomainRule(host: "cvws.icloud-content.com")
+        let r3 = TrafficAccumulator.makeDirectDomainRule(host: "1.2.3.4")
+        let r4 = TrafficAccumulator.makeDirectDomainRule(host: "2001:db8::1")
+        let c19OK = r1 == "- PROCESS-NAME,nsurlsessiond,DIRECT"
+            && r2 == "- DOMAIN-SUFFIX,icloud-content.com,DIRECT"
+            && r3 == "- IP-CIDR,1.2.3.4/32,DIRECT,no-resolve"
+            && r4 == "- IP-CIDR6,2001:db8::1/128,DIRECT,no-resolve"
+        if c19OK { passed += 1 }
+        print("\(c19OK ? "PASS" : "FAIL") | 19. Clash DIRECT 规则生成器 => \(r1) | \(r2)")
+
         print("\nSUMMARY: \(passed)/\(total) passed")
         if passed != total {
             exit(1)

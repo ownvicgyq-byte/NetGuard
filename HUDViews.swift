@@ -146,6 +146,7 @@ struct FloatingHUDView: View {
     @Binding var isExpanded: Bool
     var onToggleExpand: () -> Void
     var onOpenConsole: () -> Void
+    var onOpenTraffic: () -> Void = {}
     var onHide: () -> Void
 
     private var L: L10n { monitor.l10n }
@@ -615,6 +616,51 @@ struct FloatingHUDView: View {
                         .background(RiskLevel.safe.color.opacity(0.14))
                         .clipShape(RoundedRectangle(cornerRadius: 7))
                         .allowsHitTesting(false)
+                    }
+
+                    // Live Traffic Strip (v1.3)
+                    if monitor.trafficMonitoringEnabled && monitor.showHudTrafficStrip,
+                       let ts = monitor.trafficSnapshot {
+                        HStack(spacing: 6) {
+                            Image(systemName: "arrow.up.arrow.down.circle.fill")
+                                .font(.system(size: 11))
+                                .foregroundColor(ts.engineMode == .clashProxyOnly ? RiskLevel.safe.color : .cyan)
+                                .allowsHitTesting(false)
+
+                            Text("\(ts.engineMode.shortTag(lang)) \(ngFormatBytes(ts.sessionProxyTotalBytes))")
+                                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                .foregroundColor(.white.opacity(0.9))
+                                .allowsHitTesting(false)
+
+                            Text("↓\(ngFormatRate(ts.downloadRateBps))")
+                                .font(.system(size: 10, design: .monospaced))
+                                .foregroundColor(.cyan.opacity(0.9))
+                                .lineLimit(1)
+                                .allowsHitTesting(false)
+
+                            Spacer(minLength: 2)
+
+                            if let topApp = ts.apps.first {
+                                Text("Top: \(topApp.processName)")
+                                    .font(.system(size: 9, weight: .medium))
+                                    .foregroundColor(.white.opacity(0.62))
+                                    .lineLimit(1)
+                                    .frame(maxWidth: 92, alignment: .trailing)
+                                    .allowsHitTesting(false)
+                            }
+
+                            Button(action: onOpenTraffic) {
+                                Image(systemName: "chevron.right.circle.fill")
+                                    .font(.system(size: 11))
+                                    .foregroundColor(.white.opacity(0.55))
+                            }
+                            .buttonStyle(.plain)
+                            .help(L("打开流量审计详情", "Open Traffic Audit"))
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color.white.opacity(0.05))
+                        .clipShape(RoundedRectangle(cornerRadius: 9))
                     }
 
                     // Footer Controls

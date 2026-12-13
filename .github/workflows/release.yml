@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v1.2.0)'
+        description: 'Release tag (e.g. v1.3.0)'
         required: true
-        default: 'v1.2.0'
+        default: 'v1.3.0'
 
 permissions:
   contents: write
@@ -37,7 +37,7 @@ jobs:
         run: |
           swiftc -parse-as-library \
             -framework AppKit -framework SwiftUI -framework Combine -framework UserNotifications \
-            Localization.swift Models.swift NetworkMonitor.swift AdversarialTests.swift \
+            Localization.swift Models.swift TrafficMonitor.swift NetworkMonitor.swift AdversarialTests.swift \
             -o /tmp/netguard_tests
           /tmp/netguard_tests
           rm -f /tmp/netguard_tests
@@ -89,12 +89,11 @@ jobs:
           > ```
 
           ### Highlights / 更新亮点
-          - **双语 UI 国际化 (Bilingual UI — 中文 / English / Follow System)**：悬浮窗、控制台、菜单栏与风险诊断全部支持实时无缝切换中/英双语。
-          - **macOS 原生系统通知 & 一键检查更新 (Native Notifications & Update Check)**：高危预警、跨国 IP 漂移或出口降级为机房/代理时自动推送 macOS 原生横幅通知（**绝不自动强杀 Codex 或任何进程**）；支持一键连接 GitHub Releases 检查最新版。
-          - **代理生态只读联动 (Clash / Mihomo Integration)**：支持 HTTP Controller 与 Unix Socket（如 Clash Verge Rev `verge-mihomo.sock`）一键自动探测，在悬浮窗与控制台实时展示当前命中的代理节点名称与 `Rule / Global` 模式。
-          - **深度网络体检 (Deep Network Health)**：新增 `DNS / TCP / TLS / 首包等待` 四段可视化耗时拆解条、出口时区一致性比对与系统 DNS 泄露体检。
-          - **ASN 住宅/机房识别 & 隐蔽静默巡检模式 (默认开启)**：按 IP 缓存 ASN 情报，后台定时巡检全程零请求触达 OpenAI 域名。
-          - **Universal macOS 二进制**：单包原生支持 Apple Silicon (`arm64`) 与 Intel (`x86_64`)，已通过全部 15 项自动化对抗测试。
+          - **双引擎梯子流量审计 (Dual-Engine Proxy Traffic Audit)**：新增「流量审计」控制台标签页与悬浮窗底部速率条！主引擎对接 Clash / Mihomo `/connections` API，**自动剔除 `DIRECT` 直连、只精算真正消耗梯子额度的进程与具体域名**；未开启外部控制时自动无缝回退至 macOS 原生 `nettop` 全机增量排行（免 `sudo`）。
+          - **防浪费管控辅助（绝不自动杀进程）**：支持展开单应用具体访问域名与命中规则、**一键复制 Clash `PROCESS-NAME` / `DOMAIN-SUFFIX` `DIRECT` 规则**止损，并可配置单应用超额耗流原生通知提醒（`50/100/300/500 MB`）。
+          - **双语 UI 国际化 & 原生系统通知 & 一键检查更新**：全界面支持实时中/英切换，高危/漂移/超额推送原生横幅通知，支持 GitHub Releases 一键检查更新。
+          - **深度网络体检 & 隐蔽静默模式**：`DNS / TCP / TLS / 首包等待` 四段可视化耗时拆解、时区/DNS 一致性体检、ASN 住宅/机房识别与后台零 OpenAI 触达静默巡检。
+          - **Universal macOS 二进制**：单包原生支持 Apple Silicon (`arm64`) 与 Intel (`x86_64`)，已通过全部 19 项自动化对抗与流量审计测试。
           EOF
           sed -i '' "s/__TAG__/${TAG}/g" release_notes.md
 

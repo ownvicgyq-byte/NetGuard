@@ -31,11 +31,23 @@ NetGuard pairs a **draggable frosted floating HUD**, a **menu bar indicator**, a
   <em>Visual Console: Risk Gauge, ASN Residential Badge, Clash Node Display, Timing Breakdown, Timezone/DNS Health & Safe Quit</em>
 </p>
 
+<p align="center">
+  <img src="./docs/preview-traffic.png" alt="NetGuard Dual-Engine Proxy Traffic Audit" width="780" />
+</p>
+<p align="center">
+  <em>Dual-Engine Proxy Traffic Audit: excludes DIRECT traffic to measure true proxy consumption, inspect per-app domains & copy Clash DIRECT rules</em>
+</p>
+
 ---
 
 ## Key Features
 
-- **Live Bilingual UI Localization (New in v1.2)**
+- **Dual-Engine Proxy Traffic Audit (New in v1.3)**
+  - **Clash / Mihomo Proxy-Only Precision**: Queries local `/connections` API, **automatically excludes `DIRECT` / `REJECT` traffic**, and tracks per-connection deltas so short-lived connections never lose bytes.
+  - **Zero-Config `nettop` Fallback**: Seamlessly falls back to macOS native `nettop` (no `sudo` required) when Clash External Controller isn't enabled, tracking live per-process deltas.
+  - **Bandwidth Leak Controls (Non-Destructive)**: Expand any app to see exact domains & matched rules, copy ready-to-paste Clash `PROCESS-NAME` / `DOMAIN-SUFFIX` `DIRECT` rules in one click, and enable per-app high-usage native alerts (`50/100/300/500 MB`)—**never auto-killing any process**.
+  - **HUD Live Traffic Strip**: Optional single-line footer strip showing session proxy usage, live download speed, and the top consumer app.
+- **Live Bilingual UI Localization (v1.2)**
   - Seamlessly switch between `System`, `简体中文`, and `English` with zero restart across the floating HUD, Console, Menu Bar, risk diagnostics, and notifications.
 - **Native macOS Notifications & One-Click Update Check (New in v1.2)**
   - Sends native macOS banners (with anti-spam cooldown) on High-Risk transitions, cross-country IP drift, or exit downgrades to datacenter/proxy subnets.
@@ -85,12 +97,12 @@ This generates a signed standalone app bundle with its icon at `~/Desktop/网络
 UNIVERSAL=true ./build.sh
 ```
 
-### Run Risk Engine Adversarial Tests (15 Cases)
+### Run Risk Engine Adversarial Tests (19 Cases)
 
 ```bash
 swiftc -parse-as-library \
   -framework AppKit -framework SwiftUI -framework Combine -framework UserNotifications \
-  Localization.swift Models.swift NetworkMonitor.swift AdversarialTests.swift \
+  Localization.swift Models.swift TrafficMonitor.swift NetworkMonitor.swift AdversarialTests.swift \
   -o /tmp/netguard_test && /tmp/netguard_test && rm -f /tmp/netguard_test
 ```
 
@@ -101,17 +113,18 @@ swiftc -parse-as-library \
 ```text
 NetGuard/
 ├── .github/workflows/
-│   └── release.yml         # GitHub Actions CI: 15 tests, Universal .app build & .dmg Release
-├── docs/                   # Anonymized live-rendered HUD & Console screenshots
+│   └── release.yml         # GitHub Actions CI: 19 tests, Universal .app build & .dmg Release
+├── docs/                   # Anonymized live-rendered HUD, Console & Traffic Audit screenshots
 ├── Localization.swift      # Zero-dependency Chinese / English localization engine
-├── Models.swift            # Data models, ASN intel, timing breakdown, consistency & Clash models
+├── Models.swift            # Data models, ASN intel, timing breakdown, traffic audit & Clash models
+├── TrafficMonitor.swift    # Dual-engine traffic auditor (Clash /connections + nettop fallback + DIRECT rules)
 ├── NetworkMonitor.swift    # Async probes, native notifications, update check, Clash API & risk engine
-├── HUDViews.swift          # Frosted floating HUD (pill/card), ASN/Clash badges, native drag & sparkline
-├── ConsoleView.swift       # Standalone Console (Overview / Deep Health / Logs / Preferences)
+├── HUDViews.swift          # Frosted floating HUD (pill/card), traffic strip, ASN/Clash badges & sparkline
+├── ConsoleView.swift       # Standalone Console (Overview / Traffic Audit / Logs / Preferences)
 ├── AppMain.swift           # NSPanel HUD controller, bilingual menu bar & window lifecycle
 ├── make_icon.swift         # Programmatic CoreGraphics AppIcon.icns generator
 ├── build.sh                # One-command build script (native or Universal), icon & ad-hoc signing
-├── AdversarialTests.swift  # 15 adversarial tests (risk traps, slow DNS, i18n, SemVer & Clash chain)
+├── AdversarialTests.swift  # 19 tests (risk traps, slow DNS, i18n, Clash chain & traffic accounting)
 ├── README.md               # 中文文档
 └── LICENSE                 # MIT License
 ```

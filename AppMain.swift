@@ -37,6 +37,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         UserDefaults.standard.set(Double(win.frame.origin.y), forKey: "netguard.hudY")
     }
 
+    func windowWillClose(_ notification: Notification) {
+        guard let win = notification.object as? NSWindow, win == consoleWindow else { return }
+        monitor.setConsoleVisible(false)
+    }
+
     // MARK: - Menu Bar
 
     private func setupMenuBar() {
@@ -55,6 +60,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let consoleItem = NSMenuItem(title: L("打开控制台", "Open Console"), action: #selector(openConsoleAction), keyEquivalent: ",")
         consoleItem.target = self
         menu.addItem(consoleItem)
+
+        let trafficItem = NSMenuItem(title: L("打开梯子流量审计", "Open Traffic Audit"), action: #selector(openTrafficAction), keyEquivalent: "t")
+        trafficItem.target = self
+        menu.addItem(trafficItem)
 
         let toggleVisible = NSMenuItem(
             title: isHudVisible ? L("隐藏桌面悬浮窗", "Hide Floating HUD") : L("显示桌面悬浮窗", "Show Floating HUD"),
@@ -185,6 +194,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             isExpanded: expandedBinding,
             onToggleExpand: { [weak self] in self?.toggleExpand() },
             onOpenConsole: { [weak self] in self?.openConsole() },
+            onOpenTraffic: { [weak self] in self?.openTrafficAudit() },
             onHide: { [weak self] in self?.setHudVisible(false) }
         )
 
@@ -230,11 +240,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     // MARK: - Control Console Window
 
+    func openTrafficAudit() {
+        monitor.consoleSelectedTab = 1
+        openConsole()
+    }
+
     func openConsole() {
         if let win = consoleWindow {
             win.title = monitor.l10n("网络哨兵 · 控制台", "NetGuard Console")
             NSApp.activate(ignoringOtherApps: true)
             win.makeKeyAndOrderFront(nil)
+            monitor.setConsoleVisible(true)
             return
         }
 
@@ -257,11 +273,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         let hosting = NSHostingController(rootView: consoleView)
         let win = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 760, height: 600),
+            contentRect: NSRect(x: 0, y: 0, width: 780, height: 620),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
+        win.delegate = self
         win.title = monitor.l10n("网络哨兵 · 控制台", "NetGuard Console")
         win.titlebarAppearsTransparent = true
         win.backgroundColor = NSColor(calibratedRed: 0.08, green: 0.09, blue: 0.11, alpha: 1.0)
@@ -272,6 +289,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         NSApp.activate(ignoringOtherApps: true)
         win.makeKeyAndOrderFront(nil)
+        monitor.setConsoleVisible(true)
     }
 
     // MARK: - Observers
@@ -341,6 +359,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 }
             }
             .store(in: &cancellables)
+
+        monitor.$showHudTrafficStrip
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self, self.isExpanded else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                    self.resizePanelKeepingTopRight()
+                }
+            }
+            .store(in: &cancellables)
+
+        monitor.$trafficMonitoringEnabled
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self, self.isExpanded else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                    self.resizePanelKeepingTopRight()
+                }
+            }
+            .store(in: &cancellables)
     }
 
     private func updateMenuBarTitle(_ snap: NetworkSnapshot?) {
@@ -365,6 +403,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     // MARK: - Actions
 
     @objc private func openConsoleAction() { openConsole() }
+    @objc private func openTrafficAction() { openTrafficAudit() }
     @objc private func togglePanelVisibility() { setHudVisible(!isHudVisible) }
     @objc private func toggleExpand() { setExpanded(!isExpanded) }
     @objc private func resetHudPositionAction() {

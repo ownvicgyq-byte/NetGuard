@@ -3,7 +3,7 @@ set -euo pipefail
 
 SRC_DIR="$(cd "$(dirname "$0")" && pwd)"
 APP_DIR="${APP_DIR:-$HOME/Desktop/网络哨兵.app}"
-VERSION="${VERSION:-1.2.0}"
+VERSION="${VERSION:-1.3.0}"
 UNIVERSAL="${UNIVERSAL:-false}"
 ICONSET_TMP="$(mktemp -d)"
 ICONSET_DIR="$ICONSET_TMP/AppIcon.iconset"
@@ -19,6 +19,7 @@ iconutil -c icns "$ICONSET_DIR" -o "$APP_DIR/Contents/Resources/AppIcon.icns"
 SWIFT_SOURCES=(
   "$SRC_DIR/Localization.swift"
   "$SRC_DIR/Models.swift"
+  "$SRC_DIR/TrafficMonitor.swift"
   "$SRC_DIR/NetworkMonitor.swift"
   "$SRC_DIR/HUDViews.swift"
   "$SRC_DIR/ConsoleView.swift"

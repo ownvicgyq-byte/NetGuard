@@ -390,3 +390,86 @@ struct NetworkSnapshot: Sendable {
     let ipChangedFromBaseline: Bool
     let ipChangeCount: Int
 }
+
+// MARK: - Traffic Audit Models (v1.3)
+
+enum TrafficEngineMode: String, Sendable {
+    case clashProxyOnly
+    case systemNettop
+    case idle
+
+    func label(_ lang: ResolvedLanguage) -> String {
+        switch self {
+        case .clashProxyOnly: return lang == .zh ? "Clash 代理精算" : "Clash Proxy-Only"
+        case .systemNettop: return lang == .zh ? "系统全机兜底 (nettop)" : "System Fallback (nettop)"
+        case .idle: return lang == .zh ? "等待采样" : "Idle"
+        }
+    }
+
+    func shortTag(_ lang: ResolvedLanguage) -> String {
+        switch self {
+        case .clashProxyOnly: return lang == .zh ? "梯子" : "Proxy"
+        case .systemNettop: return lang == .zh ? "全机" : "Sys"
+        case .idle: return "--"
+        }
+    }
+}
+
+struct TrafficDomainRecord: Identifiable, Sendable {
+    let id: String
+    let host: String
+    let uploadBytes: Int64
+    let downloadBytes: Int64
+    let lastRule: String
+    let lastChain: String
+    let activeCount: Int
+
+    var totalBytes: Int64 { uploadBytes + downloadBytes }
+}
+
+struct TrafficAppRecord: Identifiable, Sendable {
+    let id: String
+    let processName: String
+    let processPath: String
+    let uploadBytes: Int64
+    let downloadBytes: Int64
+    let uploadRateBps: Double
+    let downloadRateBps: Double
+    let activeConnections: Int
+    let topDomains: [TrafficDomainRecord]
+    let topRule: String
+
+    var totalBytes: Int64 { uploadBytes + downloadBytes }
+    var totalRateBps: Double { uploadRateBps + downloadRateBps }
+}
+
+struct TrafficSnapshot: Sendable {
+    let timestamp: Date
+    let engineMode: TrafficEngineMode
+    let sessionProxyUploadBytes: Int64
+    let sessionProxyDownloadBytes: Int64
+    let sessionDirectBytes: Int64
+    let uploadRateBps: Double
+    let downloadRateBps: Double
+    let activeProxyConnections: Int
+    let apps: [TrafficAppRecord]
+    let note: String?
+
+    var sessionProxyTotalBytes: Int64 { sessionProxyUploadBytes + sessionProxyDownloadBytes }
+    var totalRateBps: Double { uploadRateBps + downloadRateBps }
+}
+
+func ngFormatBytes(_ bytes: Int64) -> String {
+    let v = Double(max(0, bytes))
+    if v < 1024 { return "\(max(0, bytes)) B" }
+    if v < 1024 * 1024 { return String(format: "%.1f KB", v / 1024.0) }
+    if v < 1024 * 1024 * 1024 { return String(format: "%.1f MB", v / (1024.0 * 1024.0)) }
+    return String(format: "%.2f GB", v / (1024.0 * 1024.0 * 1024.0))
+}
+
+func ngFormatRate(_ bps: Double) -> String {
+    let v = max(0, bps)
+    if v < 1024 { return String(format: "%.0f B/s", v) }
+    if v < 1024 * 1024 { return String(format: "%.1f KB/s", v / 1024.0) }
+    return String(format: "%.2f MB/s", v / (1024.0 * 1024.0))
+}

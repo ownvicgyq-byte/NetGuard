@@ -63,6 +63,26 @@ final class NetworkMonitor: ObservableObject {
     @Published var isDetectingClash: Bool = false
     @Published var clashDetectFeedback: String? = nil
 
+    // Traffic Audit (v1.3)
+    @Published var trafficSnapshot: TrafficSnapshot?
+    @Published var isSamplingTraffic: Bool = false
+    @Published var expandedTrafficAppID: String? = nil
+    @Published var trafficCopiedFeedback: String? = nil
+
+    @Published var trafficMonitoringEnabled: Bool = true {
+        didSet {
+            UserDefaults.standard.set(trafficMonitoringEnabled, forKey: "netguard.trafficEnabled")
+            guard !isInitializing else { return }
+            restartTrafficTimer()
+        }
+    }
+    @Published var showHudTrafficStrip: Bool = true {
+        didSet { UserDefaults.standard.set(showHudTrafficStrip, forKey: "netguard.showHudTrafficStrip") }
+    }
+    @Published var trafficAlertThresholdMB: Int = 100 {
+        didSet { UserDefaults.standard.set(trafficAlertThresholdMB, forKey: "netguard.trafficAlertThresholdMB") }
+    }
+
     @Published var language: AppLanguage = .system {
         didSet {
             UserDefaults.standard.set(language.rawValue, forKey: "netguard.language")
@@ -107,7 +127,13 @@ final class NetworkMonitor: ObservableObject {
         didSet { UserDefaults.standard.set(hudAlwaysOnTop, forKey: "netguard.hudAlwaysOnTop") }
     }
     @Published var clashEnabled: Bool = false {
-        didSet { UserDefaults.standard.set(clashEnabled, forKey: "netguard.clashEnabled") }
+        didSet {
+            UserDefaults.standard.set(clashEnabled, forKey: "netguard.clashEnabled")
+            guard !isInitializing else { return }
+            if trafficMonitoringEnabled {
+                Task { await sampleTrafficNow() }
+            }
+        }
     }
     @Published var clashEndpoint: String = "http://127.0.0.1:9097" {
         didSet { UserDefaults.standard.set(clashEndpoint, forKey: "netguard.clashEndpoint") }
@@ -115,16 +141,28 @@ final class NetworkMonitor: ObservableObject {
     @Published var clashSecret: String = "" {
         didSet { UserDefaults.standard.set(clashSecret, forKey: "netguard.clashSecret") }
     }
-    @Published var consoleSelectedTab: Int = 0
+    @Published var consoleSelectedTab: Int = 0 {
+        didSet {
+            guard !isInitializing else { return }
+            restartTrafficTimer()
+            if consoleSelectedTab == 1 && trafficMonitoringEnabled {
+                Task { await sampleTrafficNow() }
+            }
+        }
+    }
 
     var resolvedLanguage: ResolvedLanguage { language.resolved }
     var l10n: L10n { L10n(lang: resolvedLanguage) }
 
     nonisolated static var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.2.0"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.3.0"
     }
 
     private var isInitializing = true
+    private var isConsoleVisible = false
+    private let trafficAccumulator = TrafficAccumulator()
+    private var alertedTrafficApps = Set<String>()
+    private var trafficTimer: Timer?
     private var ipIntelCache: [String: IPIntelligence] = [:]
     private var lastFullWS: EndpointProbe?
     private var lastFullStatus: OpenAIStatusProbe?
@@ -205,6 +243,18 @@ final class NetworkMonitor: ObservableObject {
         if let savedSecret = UserDefaults.standard.string(forKey: "netguard.clashSecret") {
             self.clashSecret = savedSecret
         }
+        if UserDefaults.standard.object(forKey: "netguard.trafficEnabled") != nil {
+            self.trafficMonitoringEnabled = UserDefaults.standard.bool(forKey: "netguard.trafficEnabled")
+        }
+        if UserDefaults.standard.object(forKey: "netguard.showHudTrafficStrip") != nil {
+            self.showHudTrafficStrip = UserDefaults.standard.bool(forKey: "netguard.showHudTrafficStrip")
+        }
+        if UserDefaults.standard.object(forKey: "netguard.trafficAlertThresholdMB") != nil {
+            let mb = UserDefaults.standard.integer(forKey: "netguard.trafficAlertThresholdMB")
+            if [0, 50, 100, 300, 500].contains(mb) {
+                self.trafficAlertThresholdMB = mb
+            }
+        }
 
         self.launchAtLogin = FileManager.default.fileExists(atPath: Self.launchAgentURL.path)
         self.isInitializing = false
@@ -212,7 +262,11 @@ final class NetworkMonitor: ObservableObject {
         if startAutomatically {
             NetGuardNotificationBridge.shared.setupIfBundledApp()
             restartTimer()
+            restartTrafficTimer()
             Task { await checkNow(forceFull: false) }
+            if trafficMonitoringEnabled {
+                Task { await sampleTrafficNow() }
+            }
         }
     }
 
@@ -271,6 +325,136 @@ final class NetworkMonitor: ObservableObject {
     func clearLogs() {
         logs.removeAll()
         history.removeAll()
+    }
+
+    // MARK: - Traffic Audit Scheduler, Alerts & Rule Copy (v1.3)
+
+    func setConsoleVisible(_ visible: Bool) {
+        isConsoleVisible = visible
+        restartTrafficTimer()
+        if visible && consoleSelectedTab == 1 && trafficMonitoringEnabled {
+            Task { await sampleTrafficNow() }
+        }
+    }
+
+    func restartTrafficTimer() {
+        trafficTimer?.invalidate()
+        trafficTimer = nil
+        guard trafficMonitoringEnabled else { return }
+        let interval: TimeInterval = (isConsoleVisible && consoleSelectedTab == 1) ? 3.0 : 8.0
+        trafficTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                await self?.sampleTrafficNow()
+            }
+        }
+    }
+
+    func resetTrafficSession() {
+        trafficAccumulator.reset()
+        alertedTrafficApps.removeAll()
+        expandedTrafficAppID = nil
+        trafficSnapshot = nil
+        if trafficMonitoringEnabled {
+            Task { await sampleTrafficNow() }
+        }
+    }
+
+    func copyDirectProcessRule(_ processName: String) {
+        let rule = TrafficAccumulator.makeDirectProcessRule(processName: processName)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(rule, forType: .string)
+        trafficCopiedFeedback = l10n("已复制直连规则：\(rule)", "Copied DIRECT rule: \(rule)")
+        scheduleTrafficFeedbackClear()
+    }
+
+    func copyDirectDomainRule(_ host: String) {
+        let rule = TrafficAccumulator.makeDirectDomainRule(host: host)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(rule, forType: .string)
+        trafficCopiedFeedback = l10n("已复制域名直连规则：\(rule)", "Copied domain rule: \(rule)")
+        scheduleTrafficFeedbackClear()
+    }
+
+    private func scheduleTrafficFeedbackClear() {
+        let current = trafficCopiedFeedback
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4.0) { [weak self] in
+            Task { @MainActor [weak self] in
+                if self?.trafficCopiedFeedback == current {
+                    self?.trafficCopiedFeedback = nil
+                }
+            }
+        }
+    }
+
+    func sampleTrafficNow() async {
+        guard !isSamplingTraffic else { return }
+        isSamplingTraffic = true
+        defer { isSamplingTraffic = false }
+
+        let useClash = clashEnabled
+        let ep = clashEndpoint
+        let sec = clashSecret
+        let lang = resolvedLanguage
+        let acc = trafficAccumulator
+        let prevMode = trafficSnapshot?.engineMode
+
+        let snap = await Task.detached(priority: .utility) { () -> TrafficSnapshot in
+            if useClash {
+                let (status, body) = Self.clashRequest(endpoint: ep, path: "/connections", secret: sec)
+                if status == 200, let conns = TrafficAccumulator.parseClashConnectionsJSON(body) {
+                    return acc.ingestClashConnections(conns, now: Date(), lang: lang)
+                }
+            }
+            // Fallback: macOS built-in nettop (zero-config, no sudo)
+            let (code, out) = Self.runShell("/usr/bin/nettop", ["-P", "-L", "1", "-J", "bytes_in,bytes_out", "-n"], timeout: 4.0)
+            if code == 0 {
+                let rows = TrafficAccumulator.parseNettopCSV(out)
+                return acc.ingestNettopSamples(rows, now: Date(), lang: lang)
+            }
+            return TrafficSnapshot(
+                timestamp: Date(),
+                engineMode: .idle,
+                sessionProxyUploadBytes: 0,
+                sessionProxyDownloadBytes: 0,
+                sessionDirectBytes: 0,
+                uploadRateBps: 0,
+                downloadRateBps: 0,
+                activeProxyConnections: 0,
+                apps: [],
+                note: lang == .zh ? "流量采样暂时不可用" : "Traffic sampling temporarily unavailable"
+            )
+        }.value
+
+        self.trafficSnapshot = snap
+        checkTrafficQuotaAlerts(snap)
+
+        // If nettop just captured its initial baseline (apps empty), schedule a quick follow-up tick in 2s
+        if snap.engineMode == .systemNettop && snap.apps.isEmpty && prevMode != .systemNettop {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+                Task { @MainActor [weak self] in
+                    await self?.sampleTrafficNow()
+                }
+            }
+        }
+    }
+
+    private func checkTrafficQuotaAlerts(_ snap: TrafficSnapshot) {
+        guard enableSystemNotifications, trafficAlertThresholdMB > 0 else { return }
+        let thresholdBytes = Int64(trafficAlertThresholdMB) * 1024 * 1024
+        let L = self.l10n
+        let scopeTag = snap.engineMode == .clashProxyOnly
+            ? L("梯子代理流量", "proxy traffic")
+            : L("系统流量", "system traffic")
+
+        for app in snap.apps {
+            guard app.totalBytes >= thresholdBytes, !alertedTrafficApps.contains(app.id) else { continue }
+            alertedTrafficApps.insert(app.id)
+            NetGuardNotificationBridge.shared.post(
+                title: L("⚠️ \(app.processName) 耗流超标 (\(ngFormatBytes(app.totalBytes)))", "⚠️ High Traffic: \(app.processName) (\(ngFormatBytes(app.totalBytes)))"),
+                body: L("本会话已消耗超过 \(trafficAlertThresholdMB) MB \(scopeTag)，可在控制台「流量审计」查看详情或复制 DIRECT 规则（绝不自动关闭进程）。", "Exceeded \(trafficAlertThresholdMB) MB of \(scopeTag). Inspect in Traffic Audit or copy a DIRECT rule (processes are never auto-killed)."),
+                sound: alertSoundOnDanger
+            )
+        }
     }
 
     // MARK: - One-Click Check for Updates (GitHub Releases)

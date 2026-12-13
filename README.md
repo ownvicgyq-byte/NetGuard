@@ -31,10 +31,22 @@
   <em>可视化控制台：风险仪表盘、ASN 家宽标识、Clash 节点联动、四段耗时拆解、时区/DNS 一致性体检与安全退出</em>
 </p>
 
+<p align="center">
+  <img src="./docs/preview-traffic.png" alt="NetGuard Proxy Traffic Audit" width="780" />
+</p>
+<p align="center">
+  <em>双引擎梯子流量审计：剔除 DIRECT 直连只精算代理额度，展开查看具体域名并一键复制 DIRECT 排除规则</em>
+</p>
+
 ---
 
 ## 核心特性
 
+- **双引擎梯子流量审计（v1.3 新增）**
+  - **Clash / Mihomo 代理精算模式**：对接本地 `/connections` API，**自动剔除 `DIRECT` / `REJECT` 直连，只精确统计真正消耗代理额度的应用与具体域名**（按连接 ID 做差值累计，短连接断开也不会漏算）。
+  - **macOS 原生 `nettop` 免配置兜底**：未开启 Clash 外部控制或使用其他代理软件时自动无缝回退，免 `sudo` 追踪全机进程增量排行。
+  - **防偷跑止损工具**：展开应用即可查看命中的具体域名与分流规则，点击**「直连规则 / 复制域名直连」**一键生成标准 Clash `DIRECT` 规则；支持单应用超额耗流原生通知提醒（`50/100/300/500 MB`），**严守底线绝不自动杀进程**。
+  - **悬浮窗轻量速率条**：悬浮窗底部实时展示已用代理流量、下载速率与头号耗流应用，一键直达审计页。
 - **中 / 英双语 UI 国际化（v1.2 新增）**
   - 支持 `跟随系统 / 简体中文 / English` 实时无缝切换，悬浮窗、控制台、菜单栏、风险诊断明细与系统通知全链路同步本地化。
 - **macOS 原生系统通知 & 一键检查更新（v1.2 新增）**
@@ -89,12 +101,12 @@ chmod +x build.sh
 UNIVERSAL=true ./build.sh
 ```
 
-### 运行风控引擎对抗测试（15 项用例）
+### 运行风控引擎对抗测试（19 项用例）
 
 ```bash
 swiftc -parse-as-library \
   -framework AppKit -framework SwiftUI -framework Combine -framework UserNotifications \
-  Localization.swift Models.swift NetworkMonitor.swift AdversarialTests.swift \
+  Localization.swift Models.swift TrafficMonitor.swift NetworkMonitor.swift AdversarialTests.swift \
   -o /tmp/netguard_test && /tmp/netguard_test && rm -f /tmp/netguard_test
 ```
 
@@ -106,16 +118,17 @@ swiftc -parse-as-library \
 NetGuard/
 ├── .github/workflows/
 │   └── release.yml         # GitHub Actions 自动测试、编译 Universal .app 并打包 .dmg 发布
-├── docs/                   # 脱敏实机预览图（中/英双语 HUD 与控制台）
+├── docs/                   # 脱敏实机预览图（中/英双语 HUD、控制台与流量审计）
 ├── Localization.swift      # 零依赖中/英双语本地化引擎
-├── Models.swift            # 数据模型、ASN 分类、耗时拆解、DNS/时区一致性与 Clash 节点模型
+├── Models.swift            # 数据模型、ASN 分类、耗时拆解、流量审计与 Clash 节点模型
+├── TrafficMonitor.swift    # 双引擎流量审计（Clash /connections 精算 + nettop 兜底 + DIRECT 规则生成）
 ├── NetworkMonitor.swift    # 异步探针、原生通知、更新检查、Clash 只读联动、风控引擎与手动安全退出
-├── HUDViews.swift          # 磨砂悬浮窗（胶囊/卡片）、ASN/Clash 徽章、原生拖拽层、延迟折线图
-├── ConsoleView.swift       # 独立控制台（实时监控 / 深度体检 / 检测记录 / 偏好设置）
+├── HUDViews.swift          # 磨砂悬浮窗（胶囊/卡片）、速率条、ASN/Clash 徽章、原生拖拽层与折线图
+├── ConsoleView.swift       # 独立控制台（实时监控 / 流量审计 / 检测记录 / 偏好设置）
 ├── AppMain.swift           # NSPanel 悬浮窗管理、双语菜单栏常驻、控制台窗口生命周期
 ├── make_icon.swift         # CoreGraphics 程序化生成 AppIcon.icns
 ├── build.sh                # 一键编译（支持原生 / Universal）、生成图标、打包 .app 与签名
-├── AdversarialTests.swift  # 15 项风控陷阱、DNS 慢解析、双语输出、SemVer 与 Clash 代理链测试
+├── AdversarialTests.swift  # 19 项风控陷阱、DNS 慢解析、双语输出、Clash 代理链与流量精算测试
 ├── README_EN.md            # English Documentation
 └── LICENSE                 # MIT License
 ```
