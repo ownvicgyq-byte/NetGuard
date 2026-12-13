@@ -6,6 +6,14 @@ enum RiskLevel: String, Sendable {
     case caution = "注意"
     case danger = "高危"
 
+    func label(_ lang: ResolvedLanguage) -> String {
+        switch self {
+        case .safe: return lang == .zh ? "安全" : "Safe"
+        case .caution: return lang == .zh ? "注意" : "Caution"
+        case .danger: return lang == .zh ? "高危" : "High Risk"
+        }
+    }
+
     var color: Color {
         switch self {
         case .safe: return Color(red: 0.18, green: 0.82, blue: 0.45)
@@ -22,13 +30,24 @@ enum RiskLevel: String, Sendable {
         }
     }
 
-    var subtitle: String {
+    func subtitle(_ lang: ResolvedLanguage) -> String {
         switch self {
-        case .safe: return "线路纯净稳定，可放心使用 ChatGPT / Codex"
-        case .caution: return "存在轻微波动或配置提示，建议留意"
-        case .danger: return "风控风险较高，建议暂停操作并检查节点"
+        case .safe:
+            return lang == .zh
+                ? "线路纯净稳定，可放心使用 ChatGPT / Codex"
+                : "Clean & stable exit route for ChatGPT / Codex"
+        case .caution:
+            return lang == .zh
+                ? "存在轻微波动或配置提示，建议留意"
+                : "Minor latency or config notice — worth checking"
+        case .danger:
+            return lang == .zh
+                ? "风控风险较高，建议暂停操作并检查节点"
+                : "Elevated risk detected — inspect your proxy node"
         }
     }
+
+    var subtitle: String { subtitle(.zh) }
 }
 
 enum IPNetworkCategory: String, Sendable {
@@ -38,15 +57,17 @@ enum IPNetworkCategory: String, Sendable {
     case proxy = "代理/机场段"
     case unknown = "属性未知"
 
-    var badgeText: String {
+    func badgeText(_ lang: ResolvedLanguage) -> String {
         switch self {
-        case .residential: return "家宽/ISP"
-        case .mobile: return "蜂窝网络"
-        case .hosting: return "商业机房"
-        case .proxy: return "高危代理"
-        case .unknown: return "属性未知"
+        case .residential: return lang == .zh ? "家宽/ISP" : "Residential"
+        case .mobile: return lang == .zh ? "蜂窝网络" : "Mobile"
+        case .hosting: return lang == .zh ? "商业机房" : "Datacenter"
+        case .proxy: return lang == .zh ? "高危代理" : "Proxy/VPN"
+        case .unknown: return lang == .zh ? "属性未知" : "Unknown"
         }
     }
+
+    var badgeText: String { badgeText(.zh) }
 
     var color: Color {
         switch self {
@@ -61,26 +82,51 @@ enum IPNetworkCategory: String, Sendable {
 struct IPIntelligence: Sendable {
     let ok: Bool
     let ip: String
-    let asn: String        // e.g. "AS7922"
-    let asOrg: String      // e.g. "Comcast Cable Communications, LLC"
+    let asn: String
+    let asOrg: String
     let isp: String
     let city: String
     let region: String
     let countryCode: String
+    let timezone: String
     let isHosting: Bool
     let isProxy: Bool
     let isMobile: Bool
     let category: IPNetworkCategory
 
-    var shortOrgLabel: String {
+    init(
+        ok: Bool, ip: String, asn: String, asOrg: String, isp: String,
+        city: String, region: String, countryCode: String,
+        timezone: String = "",
+        isHosting: Bool, isProxy: Bool, isMobile: Bool,
+        category: IPNetworkCategory
+    ) {
+        self.ok = ok
+        self.ip = ip
+        self.asn = asn
+        self.asOrg = asOrg
+        self.isp = isp
+        self.city = city
+        self.region = region
+        self.countryCode = countryCode
+        self.timezone = timezone
+        self.isHosting = isHosting
+        self.isProxy = isProxy
+        self.isMobile = isMobile
+        self.category = category
+    }
+
+    func shortOrgLabel(_ lang: ResolvedLanguage = .zh) -> String {
         let base = !asOrg.isEmpty ? asOrg : isp
         if !asn.isEmpty && !base.isEmpty {
             return "\(asn) · \(base)"
         }
         if !base.isEmpty { return base }
         if !asn.isEmpty { return asn }
-        return "未知运营商"
+        return lang == .zh ? "未知运营商" : "Unknown ISP"
     }
+
+    var shortOrgLabel: String { shortOrgLabel(.zh) }
 
     var locationLabel: String {
         let parts = [city, region].filter { !$0.isEmpty }
@@ -89,7 +135,7 @@ struct IPIntelligence: Sendable {
 
     static let empty = IPIntelligence(
         ok: false, ip: "", asn: "", asOrg: "", isp: "",
-        city: "", region: "", countryCode: "",
+        city: "", region: "", countryCode: "", timezone: "",
         isHosting: false, isProxy: false, isMobile: false,
         category: .unknown
     )
@@ -98,6 +144,13 @@ struct IPIntelligence: Sendable {
 enum ProbeMode: String, Sendable {
     case full = "全量检测"
     case stealth = "静默巡检"
+
+    func shortLabel(_ lang: ResolvedLanguage) -> String {
+        switch self {
+        case .full: return lang == .zh ? "全量" : "Full"
+        case .stealth: return lang == .zh ? "静默" : "Stealth"
+        }
+    }
 }
 
 struct RiskFinding: Identifiable, Sendable {
@@ -126,19 +179,107 @@ struct LocalProxyState: Sendable {
         return nil
     }
 
-    var modeLabel: String {
+    func modeLabel(_ lang: ResolvedLanguage = .zh) -> String {
         if tunActive && httpEnabled {
             return "TUN + \(httpPort)"
         } else if tunActive {
             return "TUN (\(tunInterface ?? "utun"))"
         } else if httpEnabled {
-            return "系统代理 \(httpPort)"
+            return lang == .zh ? "系统代理 \(httpPort)" : "Sys Proxy \(httpPort)"
         } else if socksEnabled {
             return "SOCKS \(socksPort)"
         } else {
-            return "直连 (无代理)"
+            return lang == .zh ? "直连 (无代理)" : "Direct (No Proxy)"
         }
     }
+
+    var modeLabel: String { modeLabel(.zh) }
+}
+
+struct DNSHealthState: Sendable {
+    let primaryServers: [String]
+    let isFakeIP: Bool
+    let hasDomesticDNS: Bool
+
+    var primaryDisplay: String {
+        primaryServers.first ?? "--"
+    }
+
+    func statusLabel(_ lang: ResolvedLanguage, tunActive: Bool) -> String {
+        if isFakeIP {
+            return lang == .zh ? "Fake-IP / 本地代理接管" : "Fake-IP / Local Proxy DNS"
+        }
+        if hasDomesticDNS {
+            if tunActive {
+                return lang == .zh ? "国内 DNS (TUN 已接管)" : "Domestic DNS (TUN Active)"
+            }
+            return lang == .zh ? "国内 DNS (未开 TUN 易泄露)" : "Domestic DNS (Leak Risk)"
+        }
+        if primaryServers.isEmpty {
+            return lang == .zh ? "未检测到系统 DNS" : "No System DNS Detected"
+        }
+        return lang == .zh ? "标准 DNS (\(primaryDisplay))" : "Standard DNS (\(primaryDisplay))"
+    }
+
+    static let empty = DNSHealthState(primaryServers: [], isFakeIP: false, hasDomesticDNS: false)
+}
+
+struct EnvironmentConsistency: Sendable {
+    let localTimezone: String
+    let exitTimezone: String
+    let timezoneOffsetDiffHours: Double?
+    let localRegion: String
+    let exitCountry: String
+    let dnsHealth: DNSHealthState
+
+    var isTimezoneMatched: Bool {
+        guard let diff = timezoneOffsetDiffHours else { return true }
+        return abs(diff) <= 1.0
+    }
+
+    static let empty = EnvironmentConsistency(
+        localTimezone: TimeZone.current.identifier,
+        exitTimezone: "",
+        timezoneOffsetDiffHours: nil,
+        localRegion: Locale.current.region?.identifier ?? "",
+        exitCountry: "",
+        dnsHealth: .empty
+    )
+}
+
+struct ClashProxyInfo: Sendable {
+    let connected: Bool
+    let controllerLabel: String
+    let mode: String
+    let activeGroup: String
+    let activeNode: String
+    let nodeType: String
+    let tunEnabled: Bool?
+    let enhancedMode: String
+    let errorMessage: String?
+
+    var modeBadge: String {
+        switch mode.lowercased() {
+        case "rule": return "Rule"
+        case "global": return "Global"
+        case "direct": return "Direct"
+        default: return mode.isEmpty ? "--" : mode.capitalized
+        }
+    }
+
+    var shortNodeDisplay: String {
+        if !activeNode.isEmpty { return activeNode }
+        if !activeGroup.isEmpty { return activeGroup }
+        return "--"
+    }
+}
+
+enum UpdateCheckState: Equatable, Sendable {
+    case idle
+    case checking
+    case upToDate(current: String)
+    case updateAvailable(latest: String, url: String)
+    case failed(String)
 }
 
 struct TraceProbe: Sendable {
@@ -147,13 +288,48 @@ struct TraceProbe: Sendable {
     let loc: String
     let colo: String
     let httpVersion: String
+    let dnsSeconds: Double
+    let connectSeconds: Double
     let tlsSeconds: Double
     let ttfbSeconds: Double
     let totalSeconds: Double
     let errorMessage: String?
 
+    init(
+        ok: Bool, ip: String, loc: String, colo: String, httpVersion: String,
+        dnsSeconds: Double = 0, connectSeconds: Double = 0,
+        tlsSeconds: Double, ttfbSeconds: Double, totalSeconds: Double,
+        errorMessage: String?
+    ) {
+        self.ok = ok
+        self.ip = ip
+        self.loc = loc
+        self.colo = colo
+        self.httpVersion = httpVersion
+        self.dnsSeconds = dnsSeconds
+        self.connectSeconds = connectSeconds
+        self.tlsSeconds = tlsSeconds
+        self.ttfbSeconds = ttfbSeconds
+        self.totalSeconds = totalSeconds
+        self.errorMessage = errorMessage
+    }
+
     var isIPv6: Bool { ip.contains(":") }
     var isHETunnel: Bool { ip.lowercased().hasPrefix("2001:470:") }
+
+    // Segmented stage durations in milliseconds
+    var dnsMs: Double { max(0, dnsSeconds * 1000.0) }
+    var tcpMs: Double {
+        let raw = connectSeconds > 0 ? max(0, connectSeconds - dnsSeconds) : 0
+        return raw * 1000.0
+    }
+    var tlsStageMs: Double {
+        let base = connectSeconds > 0 ? connectSeconds : dnsSeconds
+        return max(0, tlsSeconds - base) * 1000.0
+    }
+    var serverWaitMs: Double {
+        return max(0, ttfbSeconds - tlsSeconds) * 1000.0
+    }
 }
 
 struct EndpointProbe: Sendable {
@@ -206,6 +382,8 @@ struct NetworkSnapshot: Sendable {
     let wsProbe: EndpointProbe
     let openaiStatus: OpenAIStatusProbe
     let ipIntel: IPIntelligence
+    let consistency: EnvironmentConsistency
+    let clashInfo: ClashProxyInfo?
     let riskScore: Int
     let riskLevel: RiskLevel
     let findings: [RiskFinding]

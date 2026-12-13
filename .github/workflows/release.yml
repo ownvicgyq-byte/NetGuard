@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v1.1.0)'
+        description: 'Release tag (e.g. v1.2.0)'
         required: true
-        default: 'v1.1.0'
+        default: 'v1.2.0'
 
 permissions:
   contents: write
@@ -36,8 +36,8 @@ jobs:
       - name: Run risk engine adversarial tests
         run: |
           swiftc -parse-as-library \
-            -framework AppKit -framework SwiftUI -framework Combine \
-            Models.swift NetworkMonitor.swift AdversarialTests.swift \
+            -framework AppKit -framework SwiftUI -framework Combine -framework UserNotifications \
+            Localization.swift Models.swift NetworkMonitor.swift AdversarialTests.swift \
             -o /tmp/netguard_tests
           /tmp/netguard_tests
           rm -f /tmp/netguard_tests
@@ -89,10 +89,12 @@ jobs:
           > ```
 
           ### Highlights / 更新亮点
-          - **ASN 住宅 / 机房 / 高危代理识别 (ASN IP Intelligence)**：自动查询出口 IP 的 ASN、ISP/组织与城市，精准区分 `家宽/ISP`、`移动蜂窝`、`商业机房/VPS` 与 `高危代理/机场段`（按 IP 自动缓存，低频不刷接口），并将机房/代理风险纳入 0–100 综合风控评分。
-          - **隐蔽静默巡检模式 (Stealth Mode，默认开启)**：后台定时巡检仅检测本机代理/TUN、Cloudflare 边缘节点与缓存 ASN 情报，**全程零请求触达 ChatGPT / OpenAI 服务器**，彻底规避高频探针风险；点击手动「全量检测」时再一次性完整测速。
-          - **一键安全完全退出 Codex / ChatGPT**：切节点前优雅关闭应用、精准清理残余子进程与 `SingletonLock` 死锁。
-          - **Universal macOS 二进制**：单包原生支持 Apple Silicon (`arm64`) 与 Intel (`x86_64`)，已通过全部 11 项风控引擎对抗测试。
+          - **双语 UI 国际化 (Bilingual UI — 中文 / English / Follow System)**：悬浮窗、控制台、菜单栏与风险诊断全部支持实时无缝切换中/英双语。
+          - **macOS 原生系统通知 & 一键检查更新 (Native Notifications & Update Check)**：高危预警、跨国 IP 漂移或出口降级为机房/代理时自动推送 macOS 原生横幅通知（**绝不自动强杀 Codex 或任何进程**）；支持一键连接 GitHub Releases 检查最新版。
+          - **代理生态只读联动 (Clash / Mihomo Integration)**：支持 HTTP Controller 与 Unix Socket（如 Clash Verge Rev `verge-mihomo.sock`）一键自动探测，在悬浮窗与控制台实时展示当前命中的代理节点名称与 `Rule / Global` 模式。
+          - **深度网络体检 (Deep Network Health)**：新增 `DNS / TCP / TLS / 首包等待` 四段可视化耗时拆解条、出口时区一致性比对与系统 DNS 泄露体检。
+          - **ASN 住宅/机房识别 & 隐蔽静默巡检模式 (默认开启)**：按 IP 缓存 ASN 情报，后台定时巡检全程零请求触达 OpenAI 域名。
+          - **Universal macOS 二进制**：单包原生支持 Apple Silicon (`arm64`) 与 Intel (`x86_64`)，已通过全部 15 项自动化对抗测试。
           EOF
           sed -i '' "s/__TAG__/${TAG}/g" release_notes.md
 

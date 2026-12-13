@@ -42,59 +42,91 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func setupMenuBar() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let btn = statusItem.button {
-            btn.title = "⚪ 检测中"
+            btn.title = monitor.l10n("⚪ 检测中", "⚪ Probing")
             btn.font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
         }
         rebuildMenu()
     }
 
     private func rebuildMenu() {
+        let L = monitor.l10n
         let menu = NSMenu()
 
-        let consoleItem = NSMenuItem(title: "打开控制台", action: #selector(openConsoleAction), keyEquivalent: ",")
+        let consoleItem = NSMenuItem(title: L("打开控制台", "Open Console"), action: #selector(openConsoleAction), keyEquivalent: ",")
         consoleItem.target = self
         menu.addItem(consoleItem)
 
-        let toggleVisible = NSMenuItem(title: isHudVisible ? "隐藏桌面悬浮窗" : "显示桌面悬浮窗", action: #selector(togglePanelVisibility), keyEquivalent: "h")
+        let toggleVisible = NSMenuItem(
+            title: isHudVisible ? L("隐藏桌面悬浮窗", "Hide Floating HUD") : L("显示桌面悬浮窗", "Show Floating HUD"),
+            action: #selector(togglePanelVisibility),
+            keyEquivalent: "h"
+        )
         toggleVisible.target = self
         menu.addItem(toggleVisible)
 
-        let toggleSize = NSMenuItem(title: isExpanded ? "悬浮窗切换为极简胶囊" : "悬浮窗展开为完整卡片", action: #selector(toggleExpand), keyEquivalent: "e")
+        let toggleSize = NSMenuItem(
+            title: isExpanded ? L("悬浮窗切换为极简胶囊", "Collapse HUD to Pill") : L("悬浮窗展开为完整卡片", "Expand HUD Card"),
+            action: #selector(toggleExpand),
+            keyEquivalent: "e"
+        )
         toggleSize.target = self
         menu.addItem(toggleSize)
 
-        let resetPos = NSMenuItem(title: "重置悬浮窗位置到右上角", action: #selector(resetHudPositionAction), keyEquivalent: "")
+        let resetPos = NSMenuItem(title: L("重置悬浮窗位置到右上角", "Reset HUD Position"), action: #selector(resetHudPositionAction), keyEquivalent: "")
         resetPos.target = self
         menu.addItem(resetPos)
 
         menu.addItem(.separator())
 
-        let refreshItem = NSMenuItem(title: "立即全量检测 (含 OpenAI)", action: #selector(triggerRefresh), keyEquivalent: "r")
+        let refreshItem = NSMenuItem(title: L("立即全量检测 (含 OpenAI)", "Run Full Check (incl. OpenAI)"), action: #selector(triggerRefresh), keyEquivalent: "r")
         refreshItem.target = self
         menu.addItem(refreshItem)
 
-        let stealthItem = NSMenuItem(title: monitor.stealthMode ? "✓ 隐蔽静默巡检模式" : "开启 隐蔽静默巡检模式", action: #selector(toggleStealthMode), keyEquivalent: "")
+        let stealthItem = NSMenuItem(
+            title: monitor.stealthMode ? L("✓ 隐蔽静默巡检模式", "✓ Stealth Mode (Zero OpenAI Hits)") : L("开启 隐蔽静默巡检模式", "Enable Stealth Mode"),
+            action: #selector(toggleStealthMode),
+            keyEquivalent: ""
+        )
         stealthItem.target = self
         menu.addItem(stealthItem)
 
         let quitCodexTitle = monitor.codexProcessCount > 0
-            ? "一键安全完全退出 Codex (\(monitor.codexProcessCount) 进程)"
-            : "一键安全完全退出 Codex (已退出)"
+            ? L("一键安全完全退出 Codex (\(monitor.codexProcessCount) 进程)", "Safe Quit Codex (\(monitor.codexProcessCount) proc)")
+            : L("一键安全完全退出 Codex (已退出)", "Safe Quit Codex (Exited)")
         let quitCodexItem = NSMenuItem(title: quitCodexTitle, action: #selector(safeQuitCodexAction), keyEquivalent: "k")
         quitCodexItem.target = self
         menu.addItem(quitCodexItem)
 
-        let lockItem = NSMenuItem(title: "锁定当前 IP 为安全基准", action: #selector(lockBaseline), keyEquivalent: "l")
+        let lockItem = NSMenuItem(title: L("锁定当前 IP 为安全基准", "Pin Current IP as Baseline"), action: #selector(lockBaseline), keyEquivalent: "l")
         lockItem.target = self
         menu.addItem(lockItem)
 
-        let autostartItem = NSMenuItem(title: monitor.launchAtLogin ? "✓ 开机自动启动" : "开启 开机自动启动", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
+        let autostartItem = NSMenuItem(
+            title: monitor.launchAtLogin ? L("✓ 开机自动启动", "✓ Launch at Login") : L("开启 开机自动启动", "Enable Launch at Login"),
+            action: #selector(toggleLaunchAtLogin),
+            keyEquivalent: ""
+        )
         autostartItem.target = self
         menu.addItem(autostartItem)
 
         menu.addItem(.separator())
 
-        let quitItem = NSMenuItem(title: "退出 网络哨兵", action: #selector(quitApp), keyEquivalent: "q")
+        let updateTitle: String
+        switch monitor.updateState {
+        case .checking:
+            updateTitle = L("正在检查更新...", "Checking for Updates...")
+        case .updateAvailable(let latest, _):
+            updateTitle = L("下载新版本 \(latest)...", "Download Update \(latest)...")
+        case .upToDate(let current):
+            updateTitle = L("检查更新 (已是最新 v\(current))", "Check for Updates (v\(current) Latest)")
+        default:
+            updateTitle = L("一键检查更新 (v\(NetworkMonitor.appVersion))", "Check for Updates (v\(NetworkMonitor.appVersion))")
+        }
+        let updateItem = NSMenuItem(title: updateTitle, action: #selector(checkUpdatesAction), keyEquivalent: "u")
+        updateItem.target = self
+        menu.addItem(updateItem)
+
+        let quitItem = NSMenuItem(title: L("退出 网络哨兵", "Quit NetGuard"), action: #selector(quitApp), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
 
@@ -104,7 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     // MARK: - Floating HUD Panel
 
     private func setupFloatingPanel() {
-        let contentRect = NSRect(x: 0, y: 0, width: 336, height: 470)
+        let contentRect = NSRect(x: 0, y: 0, width: 344, height: 480)
         panel = FloatingPanel(
             contentRect: contentRect,
             styleMask: [.borderless, .nonactivatingPanel],
@@ -171,8 +203,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard let panel = panel, let contentView = hudHostingController?.view else { return }
         contentView.layoutSubtreeIfNeeded()
         let fitting = contentView.fittingSize
-        let targetWidth: CGFloat = isExpanded ? 336 : 320
-        let targetHeight: CGFloat = isExpanded ? max(420, fitting.height) : 42
+        let targetWidth: CGFloat = isExpanded ? 344 : 332
+        let targetHeight: CGFloat = isExpanded ? max(430, fitting.height) : 42
 
         let oldFrame = panel.frame
         let newOriginX = oldFrame.maxX - targetWidth
@@ -200,6 +232,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func openConsole() {
         if let win = consoleWindow {
+            win.title = monitor.l10n("网络哨兵 · 控制台", "NetGuard Console")
             NSApp.activate(ignoringOtherApps: true)
             win.makeKeyAndOrderFront(nil)
             return
@@ -224,12 +257,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         let hosting = NSHostingController(rootView: consoleView)
         let win = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 720, height: 540),
+            contentRect: NSRect(x: 0, y: 0, width: 760, height: 600),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
-        win.title = "网络哨兵 · 控制台"
+        win.title = monitor.l10n("网络哨兵 · 控制台", "NetGuard Console")
         win.titlebarAppearsTransparent = true
         win.backgroundColor = NSColor(calibratedRed: 0.08, green: 0.09, blue: 0.11, alpha: 1.0)
         win.isReleasedWhenClosed = false
@@ -266,22 +299,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         monitor.$launchAtLogin
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
-                self?.rebuildMenu()
-            }
+            .sink { [weak self] _ in self?.rebuildMenu() }
             .store(in: &cancellables)
 
         monitor.$codexProcessCount
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
-                self?.rebuildMenu()
-            }
+            .sink { [weak self] _ in self?.rebuildMenu() }
             .store(in: &cancellables)
 
         monitor.$stealthMode
             .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.rebuildMenu() }
+            .store(in: &cancellables)
+
+        monitor.$updateState
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.rebuildMenu() }
+            .store(in: &cancellables)
+
+        monitor.$language
+            .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
-                self?.rebuildMenu()
+                guard let self else { return }
+                self.rebuildMenu()
+                self.updateMenuBarTitle(self.monitor.snapshot)
+                self.consoleWindow?.title = self.monitor.l10n("网络哨兵 · 控制台", "NetGuard Console")
+                if self.isExpanded {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                        self.resizePanelKeepingTopRight()
+                    }
+                }
             }
             .store(in: &cancellables)
 
@@ -298,8 +345,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func updateMenuBarTitle(_ snap: NetworkSnapshot?) {
         guard let btn = statusItem.button else { return }
+        let L = monitor.l10n
         guard let snap else {
-            btn.title = "⚪ 检测中"
+            btn.title = L("⚪ 检测中", "⚪ Probing")
             return
         }
         let emoji = snap.riskLevel.menuEmoji
@@ -310,7 +358,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 : String(format: "%.1fs", snap.chatgptTrace.ttfbSeconds)
             btn.title = "\(emoji) \(loc) \(lat)"
         } else {
-            btn.title = "\(emoji) 离线"
+            btn.title = "\(emoji) \(L("离线", "Offline"))"
         }
     }
 
@@ -328,6 +376,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc private func safeQuitCodexAction() { Task { await monitor.safeQuitCodex() } }
     @objc private func lockBaseline() { monitor.lockCurrentIPAsBaseline() }
     @objc private func toggleLaunchAtLogin() { monitor.launchAtLogin.toggle() }
+    @objc private func checkUpdatesAction() {
+        if case .updateAvailable = monitor.updateState {
+            monitor.openReleaseDownloadPage()
+        } else {
+            Task { await monitor.checkForUpdates() }
+        }
+    }
     @objc private func quitApp() { NSApp.terminate(nil) }
 }
 

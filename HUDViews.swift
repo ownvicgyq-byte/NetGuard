@@ -127,10 +127,10 @@ func ngFormatLatency(_ seconds: Double) -> String {
     return String(format: "%.2fs", seconds)
 }
 
-func ngFormatInterval(_ seconds: Int) -> String {
-    if seconds <= 0 { return "手动" }
-    if seconds < 60 { return "\(seconds)秒" }
-    return "\(seconds / 60)分钟"
+func ngFormatInterval(_ seconds: Int, lang: ResolvedLanguage = .zh) -> String {
+    if seconds <= 0 { return lang == .zh ? "手动" : "Manual" }
+    if seconds < 60 { return lang == .zh ? "\(seconds)秒" : "\(seconds)s" }
+    return lang == .zh ? "\(seconds / 60)分钟" : "\(seconds / 60)m"
 }
 
 func ngLatencyColor(_ seconds: Double) -> Color {
@@ -147,6 +147,9 @@ struct FloatingHUDView: View {
     var onToggleExpand: () -> Void
     var onOpenConsole: () -> Void
     var onHide: () -> Void
+
+    private var L: L10n { monitor.l10n }
+    private var lang: ResolvedLanguage { monitor.resolvedLanguage }
 
     private var riskColor: Color {
         monitor.snapshot?.riskLevel.color ?? .gray
@@ -182,7 +185,7 @@ struct FloatingHUDView: View {
                     .allowsHitTesting(false)
 
                 if let snap = monitor.snapshot {
-                    Text(snap.riskLevel.rawValue)
+                    Text(snap.riskLevel.label(lang))
                         .font(.system(size: 11, weight: .bold))
                         .foregroundColor(riskColor)
                         .padding(.horizontal, 6)
@@ -208,13 +211,13 @@ struct FloatingHUDView: View {
                             .foregroundColor(ngLatencyColor(snap.chatgptTrace.ttfbSeconds))
                             .allowsHitTesting(false)
                     } else {
-                        Text("连接异常")
+                        Text(L("连接异常", "Offline"))
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundColor(RiskLevel.danger.color)
                             .allowsHitTesting(false)
                     }
                 } else {
-                    Text("检测中...")
+                    Text(L("检测中...", "Checking..."))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundColor(.white.opacity(0.8))
                         .allowsHitTesting(false)
@@ -228,7 +231,7 @@ struct FloatingHUDView: View {
                         .foregroundColor(.white.opacity(0.72))
                 }
                 .buttonStyle(.plain)
-                .help("打开控制台")
+                .help(L("打开控制台", "Open Console"))
 
                 Button {
                     Task { await monitor.checkNow(forceFull: true) }
@@ -238,7 +241,7 @@ struct FloatingHUDView: View {
                         .foregroundColor(.white.opacity(0.72))
                 }
                 .buttonStyle(.plain)
-                .help("立即全量检测")
+                .help(L("立即全量检测", "Run Full Check Now"))
 
                 Button(action: onToggleExpand) {
                     Image(systemName: "chevron.down.circle.fill")
@@ -246,12 +249,12 @@ struct FloatingHUDView: View {
                         .foregroundColor(.white.opacity(0.78))
                 }
                 .buttonStyle(.plain)
-                .help("展开详情")
+                .help(L("展开详情", "Expand HUD"))
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
         }
-        .frame(width: 320, height: 42)
+        .frame(width: 332, height: 42)
         .clipShape(Capsule())
         .overlay(
             Capsule()
@@ -277,14 +280,14 @@ struct FloatingHUDView: View {
                             .allowsHitTesting(false)
                         VStack(alignment: .leading, spacing: 1) {
                             HStack(spacing: 5) {
-                                Text("网络哨兵 · NetGuard")
+                                Text(L("网络哨兵 · NetGuard", "NetGuard"))
                                     .font(.system(size: 13, weight: .bold))
                                     .foregroundColor(.white)
                                 Image(systemName: "hand.draw")
                                     .font(.system(size: 9))
                                     .foregroundColor(.white.opacity(0.35))
                             }
-                            Text(monitor.snapshot?.riskLevel.subtitle ?? "正在初始化网络探针...")
+                            Text(monitor.snapshot?.riskLevel.subtitle(lang) ?? L("正在初始化网络探针...", "Initializing network probes..."))
                                 .font(.system(size: 10))
                                 .foregroundColor(.white.opacity(0.65))
                                 .lineLimit(1)
@@ -295,7 +298,7 @@ struct FloatingHUDView: View {
 
                         if let snap = monitor.snapshot {
                             HStack(spacing: 4) {
-                                Text(snap.riskLevel.rawValue)
+                                Text(snap.riskLevel.label(lang))
                                     .font(.system(size: 11, weight: .bold))
                                 Text("\(snap.riskScore)")
                                     .font(.system(size: 11, weight: .heavy, design: .monospaced))
@@ -315,7 +318,7 @@ struct FloatingHUDView: View {
                                 .foregroundColor(.white.opacity(0.72))
                         }
                         .buttonStyle(.plain)
-                        .help("收起为悬浮胶囊")
+                        .help(L("收起为悬浮胶囊", "Collapse to Pill"))
 
                         Button(action: onHide) {
                             Image(systemName: "minus.circle.fill")
@@ -323,7 +326,7 @@ struct FloatingHUDView: View {
                                 .foregroundColor(.white.opacity(0.45))
                         }
                         .buttonStyle(.plain)
-                        .help("隐藏到菜单栏")
+                        .help(L("隐藏到菜单栏", "Hide to Menu Bar"))
                     }
                 }
                 .frame(height: 32)
@@ -332,13 +335,15 @@ struct FloatingHUDView: View {
                     // Exit IP Card
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(spacing: 4) {
-                            Text(snap.probeMode == .stealth ? "当前出口 IP (静默)" : "ChatGPT 出口 IP")
+                            Text(snap.probeMode == .stealth
+                                 ? L("当前出口 IP (静默)", "Exit IP (Stealth)")
+                                 : L("ChatGPT 出口 IP", "ChatGPT Exit IP"))
                                 .font(.system(size: 10, weight: .medium))
                                 .foregroundColor(.white.opacity(0.55))
                             Spacer()
                             if snap.ipIntel.ok {
                                 badge(
-                                    text: snap.ipIntel.category.badgeText,
+                                    text: snap.ipIntel.category.badgeText(lang),
                                     color: snap.ipIntel.category.color
                                 )
                             }
@@ -356,7 +361,7 @@ struct FloatingHUDView: View {
                         .allowsHitTesting(false)
 
                         HStack(spacing: 6) {
-                            Text(snap.chatgptTrace.ok ? snap.chatgptTrace.ip : "不可达")
+                            Text(snap.chatgptTrace.ok ? snap.chatgptTrace.ip : L("不可达", "Unreachable"))
                                 .font(.system(size: 14, weight: .bold, design: .monospaced))
                                 .foregroundColor(snap.chatgptTrace.ok ? .white : RiskLevel.danger.color)
                                 .lineLimit(1)
@@ -377,7 +382,7 @@ struct FloatingHUDView: View {
                                         .foregroundColor(monitor.copiedIP ? RiskLevel.safe.color : .white.opacity(0.65))
                                 }
                                 .buttonStyle(.plain)
-                                .help("复制出口 IP")
+                                .help(L("复制出口 IP", "Copy Exit IP"))
                             }
                         }
 
@@ -386,11 +391,26 @@ struct FloatingHUDView: View {
                                 Image(systemName: snap.ipIntel.category == .residential || snap.ipIntel.category == .mobile ? "house.fill" : "server.rack")
                                     .font(.system(size: 9))
                                     .foregroundColor(snap.ipIntel.category.color)
-                                Text(snap.ipIntel.shortOrgLabel)
+                                Text(snap.ipIntel.shortOrgLabel(lang))
                                     .font(.system(size: 10, design: .monospaced))
                                     .foregroundColor(.white.opacity(0.75))
                                     .lineLimit(1)
                                 Spacer()
+                            }
+                            .allowsHitTesting(false)
+                        }
+
+                        if let clash = snap.clashInfo, clash.connected {
+                            HStack(spacing: 5) {
+                                Image(systemName: "bolt.horizontal.circle.fill")
+                                    .font(.system(size: 9))
+                                    .foregroundColor(.purple.opacity(0.95))
+                                Text("\(clash.shortNodeDisplay)")
+                                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                    .foregroundColor(.white.opacity(0.88))
+                                    .lineLimit(1)
+                                Spacer()
+                                badge(text: clash.modeBadge, color: .purple)
                             }
                             .allowsHitTesting(false)
                         }
@@ -400,7 +420,7 @@ struct FloatingHUDView: View {
                                 Image(systemName: "eye.slash.fill")
                                     .font(.system(size: 10))
                                     .foregroundColor(.cyan.opacity(0.85))
-                                Text("静默模式：未触达 OpenAI 域名")
+                                Text(L("静默模式：未触达 OpenAI 域名", "Stealth: zero OpenAI domain hits"))
                                     .font(.system(size: 10))
                                     .foregroundColor(.white.opacity(0.68))
                                     .lineLimit(1)
@@ -410,19 +430,21 @@ struct FloatingHUDView: View {
                                     .font(.system(size: 10))
                                     .foregroundColor(genSame ? RiskLevel.safe.color : RiskLevel.caution.color)
                                 if snap.generalTrace.ok {
-                                    Text(genSame ? "与普通出口一致（无劫持分流）" : "普通出口: \(ngShortIP(snap.generalTrace.ip)) (\(snap.generalTrace.loc))")
+                                    Text(genSame
+                                         ? L("与普通出口一致（无劫持分流）", "Matches general exit (no hijack)")
+                                         : L("普通出口: \(ngShortIP(snap.generalTrace.ip)) (\(snap.generalTrace.loc))", "General: \(ngShortIP(snap.generalTrace.ip)) (\(snap.generalTrace.loc))"))
                                         .font(.system(size: 10))
                                         .foregroundColor(.white.opacity(0.7))
                                         .lineLimit(1)
                                 } else {
-                                    Text("普通出口检测失败")
+                                    Text(L("普通出口检测失败", "General probe failed"))
                                         .font(.system(size: 10))
                                         .foregroundColor(.white.opacity(0.55))
                                 }
                             }
                             Spacer()
                             if !monitor.baselineIP.isEmpty {
-                                Text(snap.ipChangedFromBaseline ? "偏离基准" : "基准匹配")
+                                Text(snap.ipChangedFromBaseline ? L("偏离基准", "Drifted") : L("基准匹配", "Pinned"))
                                     .font(.system(size: 9, weight: .semibold))
                                     .foregroundColor(snap.ipChangedFromBaseline ? RiskLevel.danger.color : RiskLevel.safe.color)
                             }
@@ -436,28 +458,42 @@ struct FloatingHUDView: View {
                     // 2x2 Metrics Grid
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                         metricTile(
-                            title: snap.probeMode == .stealth ? "外网响应 (CF)" : "ChatGPT 响应",
-                            value: snap.chatgptTrace.ok ? ngFormatLatency(snap.chatgptTrace.ttfbSeconds) : "超时",
-                            sub: snap.chatgptTrace.ok ? String(format: "TLS %.2fs", snap.chatgptTrace.tlsSeconds) : "请检查节点",
+                            title: snap.probeMode == .stealth ? L("外网响应 (CF)", "Edge Latency (CF)") : L("ChatGPT 响应", "ChatGPT Latency"),
+                            value: snap.chatgptTrace.ok ? ngFormatLatency(snap.chatgptTrace.ttfbSeconds) : L("超时", "Timeout"),
+                            sub: snap.chatgptTrace.ok
+                                ? String(format: "DNS %.0fms · TLS %.2fs", snap.chatgptTrace.dnsMs, snap.chatgptTrace.tlsSeconds)
+                                : L("请检查节点", "Check node"),
                             color: snap.chatgptTrace.ok ? ngLatencyColor(snap.chatgptTrace.ttfbSeconds) : RiskLevel.danger.color
                         )
                         metricTile(
-                            title: "流式通道 WS",
-                            value: snap.probeMode == .stealth && snap.wsProbe.httpCode == 0 ? "静默跳过" : (snap.wsProbe.ok ? ngFormatLatency(snap.wsProbe.ttfbSeconds) : "异常"),
-                            sub: snap.probeMode == .stealth && snap.wsProbe.httpCode == 0 ? "点全量检测可测" : (snap.wsProbe.ok ? String(format: "TLS %.2fs", snap.wsProbe.tlsSeconds) : "ws.chatgpt.com"),
-                            color: snap.probeMode == .stealth && snap.wsProbe.httpCode == 0 ? .cyan : (snap.wsProbe.ok ? ngLatencyColor(snap.wsProbe.ttfbSeconds) : RiskLevel.danger.color)
+                            title: L("流式通道 WS", "Streaming WS"),
+                            value: snap.probeMode == .stealth && snap.wsProbe.httpCode == 0
+                                ? L("静默跳过", "Stealth")
+                                : (snap.wsProbe.ok ? ngFormatLatency(snap.wsProbe.ttfbSeconds) : L("异常", "Error")),
+                            sub: snap.probeMode == .stealth && snap.wsProbe.httpCode == 0
+                                ? L("点全量检测可测", "Run Full Check")
+                                : (snap.wsProbe.ok ? String(format: "TLS %.2fs", snap.wsProbe.tlsSeconds) : "ws.chatgpt.com"),
+                            color: snap.probeMode == .stealth && snap.wsProbe.httpCode == 0
+                                ? .cyan
+                                : (snap.wsProbe.ok ? ngLatencyColor(snap.wsProbe.ttfbSeconds) : RiskLevel.danger.color)
                         )
                         metricTile(
-                            title: "本地代理模式",
-                            value: snap.proxy.modeLabel,
-                            sub: snap.proxy.tunActive ? "全流量已接管" : "建议开启 TUN",
+                            title: L("本地代理模式", "Local Proxy"),
+                            value: snap.proxy.modeLabel(lang),
+                            sub: snap.proxy.tunActive ? L("全流量已接管", "TUN routing all") : L("建议开启 TUN", "Enable TUN"),
                             color: snap.proxy.tunActive ? RiskLevel.safe.color : (snap.proxy.httpEnabled ? RiskLevel.caution.color : RiskLevel.danger.color)
                         )
                         metricTile(
-                            title: "OpenAI 官方",
-                            value: snap.openaiStatus.indicator == "stealth" ? "静默跳过" : (snap.openaiStatus.ok ? (snap.openaiStatus.indicator == "none" ? "运行正常" : "服务波动") : "未获取"),
-                            sub: snap.openaiStatus.indicator == "stealth" ? "点全量检测刷新" : (snap.openaiStatus.ok ? "status.openai.com" : "状态页超时"),
-                            color: snap.openaiStatus.indicator == "stealth" ? .cyan : (snap.openaiStatus.ok ? (snap.openaiStatus.indicator == "none" ? RiskLevel.safe.color : RiskLevel.caution.color) : .gray)
+                            title: L("OpenAI 官方", "OpenAI Status"),
+                            value: snap.openaiStatus.indicator == "stealth"
+                                ? L("静默跳过", "Stealth")
+                                : (snap.openaiStatus.ok ? (snap.openaiStatus.indicator == "none" ? L("运行正常", "Operational") : L("服务波动", "Degraded")) : L("未获取", "Unknown")),
+                            sub: snap.openaiStatus.indicator == "stealth"
+                                ? L("点全量检测刷新", "Run Full Check")
+                                : (snap.openaiStatus.ok ? "status.openai.com" : L("状态页超时", "Status timeout")),
+                            color: snap.openaiStatus.indicator == "stealth"
+                                ? .cyan
+                                : (snap.openaiStatus.ok ? (snap.openaiStatus.indicator == "none" ? RiskLevel.safe.color : RiskLevel.caution.color) : .gray)
                         )
                     }
                     .allowsHitTesting(false)
@@ -465,14 +501,14 @@ struct FloatingHUDView: View {
                     // Latency Sparkline
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
-                            Text("延迟趋势 (最近 \(monitor.history.count) 次)")
+                            Text(L("延迟趋势 (最近 \(monitor.history.count) 次)", "Latency Trend (\(monitor.history.count) probes)"))
                                 .font(.system(size: 10, weight: .medium))
                                 .foregroundColor(.white.opacity(0.55))
                             Spacer()
                             let validMs = monitor.history.filter { $0.ok }.map { $0.ttfbMs }
                             if !validMs.isEmpty {
                                 let avg = validMs.reduce(0, +) / Double(validMs.count)
-                                Text(String(format: "均值 %.0f ms · 变动 %d 次", avg, snap.ipChangeCount))
+                                Text(String(format: L("均值 %.0f ms · 变动 %d 次", "Avg %.0f ms · %d swaps"), avg, snap.ipChangeCount))
                                     .font(.system(size: 10, design: .monospaced))
                                     .foregroundColor(.white.opacity(0.65))
                             }
@@ -488,7 +524,7 @@ struct FloatingHUDView: View {
 
                     // Risk Diagnostics
                     VStack(alignment: .leading, spacing: 5) {
-                        Text("风险诊断")
+                        Text(L("风险诊断", "Risk Diagnostics"))
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundColor(.white.opacity(0.55))
 
@@ -517,14 +553,16 @@ struct FloatingHUDView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 10))
                     .allowsHitTesting(false)
 
-                    // One-click Safe Quit Codex Bar
+                    // One-click Manual Safe Quit Codex Bar
                     HStack(spacing: 8) {
                         let running = monitor.codexProcessCount > 0
                         HStack(spacing: 5) {
                             Circle()
                                 .fill(running ? RiskLevel.caution.color : RiskLevel.safe.color)
                                 .frame(width: 6, height: 6)
-                            Text(running ? "Codex 运行中 (\(monitor.codexProcessCount)进程)" : "Codex 已完全退出")
+                            Text(running
+                                 ? L("Codex 运行中 (\(monitor.codexProcessCount)进程)", "Codex Active (\(monitor.codexProcessCount) proc)")
+                                 : L("Codex 已完全退出", "Codex Exited"))
                                 .font(.system(size: 10, weight: .medium))
                                 .foregroundColor(.white.opacity(0.78))
                         }
@@ -537,7 +575,9 @@ struct FloatingHUDView: View {
                         } label: {
                             HStack(spacing: 4) {
                                 Image(systemName: monitor.isQuittingCodex ? "hourglass" : (running ? "power" : "checkmark.shield.fill"))
-                                Text(monitor.isQuittingCodex ? "正在退出..." : (running ? "一键安全退出 Codex" : "再次校验"))
+                                Text(monitor.isQuittingCodex
+                                     ? L("正在退出...", "Quitting...")
+                                     : (running ? L("一键安全退出 Codex", "Safe Quit Codex") : L("再次校验", "Re-verify")))
                             }
                             .font(.system(size: 10, weight: .bold))
                             .foregroundColor(running ? RiskLevel.danger.color : RiskLevel.safe.color)
@@ -552,7 +592,7 @@ struct FloatingHUDView: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(monitor.isQuittingCodex)
-                        .help("优雅退出 ChatGPT/Codex 及其全部后台子进程，并清理过期锁文件")
+                        .help(L("仅手动触发：优雅退出 ChatGPT/Codex 及子进程并清理锁文件", "Manual only: gracefully quit ChatGPT/Codex helpers & stale locks"))
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 7)
@@ -584,7 +624,7 @@ struct FloatingHUDView: View {
                         } label: {
                             HStack(spacing: 4) {
                                 Image(systemName: "arrow.clockwise")
-                                Text(monitor.isChecking ? "检测中" : "全量检测")
+                                Text(monitor.isChecking ? L("检测中", "Probing") : L("全量检测", "Full Check"))
                             }
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundColor(.white)
@@ -595,14 +635,14 @@ struct FloatingHUDView: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(monitor.isChecking)
-                        .help("手动执行完整检测（包含 ChatGPT / WS / OpenAI 官方状态）")
+                        .help(L("手动执行完整检测（含 ChatGPT / WS / OpenAI 状态）", "Run complete probe including ChatGPT / WS / OpenAI Status"))
 
                         Button {
                             monitor.lockCurrentIPAsBaseline()
                         } label: {
                             HStack(spacing: 3) {
                                 Image(systemName: "lock.fill")
-                                Text("锁基准")
+                                Text(L("锁基准", "Pin IP"))
                             }
                             .font(.system(size: 11, weight: .medium))
                             .foregroundColor(.white.opacity(0.85))
@@ -612,12 +652,12 @@ struct FloatingHUDView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 7))
                         }
                         .buttonStyle(.plain)
-                        .help("将当前出口 IP 设为安全基准")
+                        .help(L("将当前出口 IP 设为安全基准", "Pin current exit IP as safe baseline"))
 
                         Button(action: onOpenConsole) {
                             HStack(spacing: 3) {
                                 Image(systemName: "slider.horizontal.3")
-                                Text("控制台")
+                                Text(L("控制台", "Console"))
                             }
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundColor(Color.cyan)
@@ -627,23 +667,23 @@ struct FloatingHUDView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 7))
                         }
                         .buttonStyle(.plain)
-                        .help("打开完整控制台与设置")
+                        .help(L("打开完整控制台与设置", "Open full Console & Preferences"))
 
                         Spacer()
 
                         Menu {
-                            Button("每 10 秒") { monitor.refreshInterval = 10 }
-                            Button("每 15 秒") { monitor.refreshInterval = 15 }
-                            Button("每 30 秒") { monitor.refreshInterval = 30 }
-                            Button("每 1 分钟") { monitor.refreshInterval = 60 }
+                            Button(L("每 10 秒", "Every 10s")) { monitor.refreshInterval = 10 }
+                            Button(L("每 15 秒", "Every 15s")) { monitor.refreshInterval = 15 }
+                            Button(L("每 30 秒", "Every 30s")) { monitor.refreshInterval = 30 }
+                            Button(L("每 1 分钟", "Every 1m")) { monitor.refreshInterval = 60 }
                             Divider()
-                            Button("每 5 分钟") { monitor.refreshInterval = 300 }
-                            Button("每 10 分钟") { monitor.refreshInterval = 600 }
-                            Button("每 30 分钟") { monitor.refreshInterval = 1800 }
+                            Button(L("每 5 分钟", "Every 5m")) { monitor.refreshInterval = 300 }
+                            Button(L("每 10 分钟", "Every 10m")) { monitor.refreshInterval = 600 }
+                            Button(L("每 30 分钟", "Every 30m")) { monitor.refreshInterval = 1800 }
                             Divider()
-                            Button("仅手动检测") { monitor.refreshInterval = 0 }
+                            Button(L("仅手动检测", "Manual Only")) { monitor.refreshInterval = 0 }
                         } label: {
-                            Text("\(ngFormatInterval(monitor.refreshInterval)) ⌄")
+                            Text(ngFormatInterval(monitor.refreshInterval, lang: lang))
                                 .font(.system(size: 10, weight: .medium, design: .monospaced))
                                 .foregroundColor(.white.opacity(0.75))
                                 .padding(.horizontal, 7)
@@ -656,11 +696,11 @@ struct FloatingHUDView: View {
                     }
 
                     HStack {
-                        Text("更新于 \(timeFormatter.string(from: snap.timestamp))")
+                        Text(L("更新于 \(timeFormatter.string(from: snap.timestamp))", "Updated \(timeFormatter.string(from: snap.timestamp))"))
                             .font(.system(size: 9, design: .monospaced))
                             .foregroundColor(.white.opacity(0.4))
                         Spacer()
-                        Text(monitor.launchAtLogin ? "开机自启: 开" : "按住空白处拖动")
+                        Text(monitor.launchAtLogin ? L("开机自启: 开", "Auto-start: On") : L("按住空白处拖动", "Drag empty area"))
                             .font(.system(size: 9))
                             .foregroundColor(.white.opacity(0.4))
                     }
@@ -668,7 +708,7 @@ struct FloatingHUDView: View {
                 } else {
                     HStack {
                         ProgressView().scaleEffect(0.7)
-                        Text("正在探测代理与 OpenAI 线路...")
+                        Text(L("正在探测代理与网络线路...", "Probing proxy & network route..."))
                             .font(.system(size: 12))
                             .foregroundColor(.white.opacity(0.75))
                     }
@@ -678,7 +718,7 @@ struct FloatingHUDView: View {
             }
             .padding(14)
         }
-        .frame(width: 336)
+        .frame(width: 344)
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .overlay(
             RoundedRectangle(cornerRadius: 16)

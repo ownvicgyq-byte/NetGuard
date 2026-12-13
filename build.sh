@@ -3,7 +3,7 @@ set -euo pipefail
 
 SRC_DIR="$(cd "$(dirname "$0")" && pwd)"
 APP_DIR="${APP_DIR:-$HOME/Desktop/网络哨兵.app}"
-VERSION="${VERSION:-1.1.0}"
+VERSION="${VERSION:-1.2.0}"
 UNIVERSAL="${UNIVERSAL:-false}"
 ICONSET_TMP="$(mktemp -d)"
 ICONSET_DIR="$ICONSET_TMP/AppIcon.iconset"
@@ -17,6 +17,7 @@ swift "$SRC_DIR/make_icon.swift" "$ICONSET_DIR"
 iconutil -c icns "$ICONSET_DIR" -o "$APP_DIR/Contents/Resources/AppIcon.icns"
 
 SWIFT_SOURCES=(
+  "$SRC_DIR/Localization.swift"
   "$SRC_DIR/Models.swift"
   "$SRC_DIR/NetworkMonitor.swift"
   "$SRC_DIR/HUDViews.swift"
@@ -24,14 +25,21 @@ SWIFT_SOURCES=(
   "$SRC_DIR/AppMain.swift"
 )
 
+FRAMEWORKS=(
+  -framework AppKit
+  -framework SwiftUI
+  -framework Combine
+  -framework UserNotifications
+)
+
 if [[ "$UNIVERSAL" == "true" ]]; then
   echo "2) Compiling Universal (arm64 + x86_64) NetGuard binary (v$VERSION)..."
   swiftc -O -parse-as-library -target arm64-apple-macosx14.0 \
-    -framework AppKit -framework SwiftUI -framework Combine \
+    "${FRAMEWORKS[@]}" \
     "${SWIFT_SOURCES[@]}" \
     -o "$APP_DIR/Contents/MacOS/NetGuard-arm64"
   swiftc -O -parse-as-library -target x86_64-apple-macosx14.0 \
-    -framework AppKit -framework SwiftUI -framework Combine \
+    "${FRAMEWORKS[@]}" \
     "${SWIFT_SOURCES[@]}" \
     -o "$APP_DIR/Contents/MacOS/NetGuard-x86_64"
   lipo -create \
@@ -42,7 +50,7 @@ if [[ "$UNIVERSAL" == "true" ]]; then
 else
   echo "2) Compiling native NetGuard binary (v$VERSION)..."
   swiftc -O -parse-as-library \
-    -framework AppKit -framework SwiftUI -framework Combine \
+    "${FRAMEWORKS[@]}" \
     "${SWIFT_SOURCES[@]}" \
     -o "$APP_DIR/Contents/MacOS/NetGuard"
 fi
