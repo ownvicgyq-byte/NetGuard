@@ -2,14 +2,14 @@
   <a href="./README.md">简体中文</a> | <strong>English</strong>
 </p>
 
-# NetGuard · 网络哨兵 (macOS)
+# NetGuard · 网络哨兵 (macOS & Windows)
 
-[![Release macOS DMG](https://github.com/ownvicgyq-byte/NetGuard/actions/workflows/release.yml/badge.svg)](https://github.com/ownvicgyq-byte/NetGuard/actions/workflows/release.yml)
-[![Latest Release](https://img.shields.io/github/v/release/ownvicgyq-byte/NetGuard?label=Download%20DMG)](https://github.com/ownvicgyq-byte/NetGuard/releases/latest)
-[![Platform](https://img.shields.io/badge/macOS-14.0%2B%20Universal-blue.svg)](https://github.com/ownvicgyq-byte/NetGuard/releases)
+[![Release macOS & Windows](https://github.com/ownvicgyq-byte/NetGuard/actions/workflows/release.yml/badge.svg)](https://github.com/ownvicgyq-byte/NetGuard/actions/workflows/release.yml)
+[![Latest Release](https://img.shields.io/github/v/release/ownvicgyq-byte/NetGuard?label=Download%20macOS%20%2F%20Windows)](https://github.com/ownvicgyq-byte/NetGuard/releases/latest)
+[![Platform](https://img.shields.io/badge/Platform-macOS%2014%2B%20%7C%20Windows%2010%2F11-blue.svg)](https://github.com/ownvicgyq-byte/NetGuard/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](./LICENSE)
 
-A lightweight, native macOS network environment monitor and risk-alert HUD built for **ChatGPT / Codex / AI power users** (pure SwiftUI + AppKit, zero third-party dependencies, ~38 MB physical RAM, live Bilingual UI).
+A lightweight, native cross-platform network environment monitor and risk-alert HUD built for **ChatGPT / Codex / AI power users** (pure SwiftUI + AppKit on macOS, standalone single-file .NET 8 WPF `.exe` on Windows 10/11, zero runtime installs, live Bilingual UI).
 
 NetGuard pairs a **draggable frosted floating HUD**, a **menu bar indicator**, and a **full visual console** to watch exit IP purity (ASN residential vs. datacenter/proxy classification), IPv4/IPv6 leaks, split-tunnel hijacking, DNS/TCP/TLS/TTFB timing breakdowns, and timezone/DNS consistency—with **read-only Clash / Mihomo node integration**, **Stealth Mode**, **native macOS notifications**, and **manual One-Click Safe Quit for ChatGPT / Codex**.
 
@@ -70,20 +70,39 @@ NetGuard pairs a **draggable frosted floating HUD**, a **menu bar indicator**, a
 
 ## Installation
 
-### Option 1: Download Prebuilt `.dmg` (Recommended)
+### Option 1: Download Prebuilt Releases (Recommended)
 
-Grab the latest `NetGuard-v*-macOS-Universal.dmg` from [GitHub Releases](https://github.com/ownvicgyq-byte/NetGuard/releases/latest) (Universal binary for Apple Silicon & Intel, requires macOS 14.0+):
+Grab the latest installers from [GitHub Releases](https://github.com/ownvicgyq-byte/NetGuard/releases/latest):
 
-1. Open the `.dmg` and drag **网络哨兵.app** into `Applications`.
-2. Because this open-source build is ad-hoc signed (without a paid Apple Developer notarization certificate), clear macOS Gatekeeper quarantine once if prompted:
+#### Windows 10 / 11 (x64)
+1. Download `NetGuard-v*-Windows-x64.exe` (self-contained single-file portable executable — **no .NET install required**, double-click to run) or `NetGuard-v*-Windows-x64.zip`.
+2. If Windows SmartScreen warns on first launch (unsigned open-source build), click **More info → Run anyway**.
+
+#### macOS 14.0+ (Apple Silicon & Intel Universal)
+1. Download `NetGuard-v*-macOS-Universal.dmg`, open it, and drag **网络哨兵.app** into `Applications`.
+2. If macOS Gatekeeper warns on first launch (ad-hoc signed), clear quarantine once:
    ```bash
    xattr -cr /Applications/网络哨兵.app
    ```
 
 ### Option 2: Build from Source
 
-**Requirements**: macOS 14.0+, Xcode Command Line Tools (`xcode-select --install`)
+#### Windows (requires .NET 8 SDK)
+```powershell
+git clone https://github.com/ownvicgyq-byte/NetGuard.git
+cd NetGuard
 
+# Run all 19 core adversarial & traffic audit tests
+dotnet run --project windows/NetGuard.Tests/NetGuard.Tests.csproj -c Release
+
+# Publish standalone single-file NetGuard.exe
+dotnet publish windows/NetGuard.Windows/NetGuard.Windows.csproj `
+  -c Release -r win-x64 --self-contained true `
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+  -o windows/publish/win-x64
+```
+
+#### macOS (requires macOS 14.0+ & Xcode Command Line Tools)
 ```bash
 git clone https://github.com/ownvicgyq-byte/NetGuard.git
 cd NetGuard
@@ -97,7 +116,7 @@ This generates a signed standalone app bundle with its icon at `~/Desktop/网络
 UNIVERSAL=true ./build.sh
 ```
 
-### Run Risk Engine Adversarial Tests (19 Cases)
+### Run macOS Risk Engine Adversarial Tests (19 Cases)
 
 ```bash
 swiftc -parse-as-library \
@@ -113,7 +132,13 @@ swiftc -parse-as-library \
 ```text
 NetGuard/
 ├── .github/workflows/
-│   └── release.yml         # GitHub Actions CI: 19 tests, Universal .app build & .dmg Release
+│   ├── ci.yml              # Cross-platform CI build & 19-case test gate (Windows + macOS)
+│   └── release.yml         # Automated macOS Universal .dmg + Windows x64 .exe/.zip Release
+├── windows/                # Native Windows 10/11 Client (.NET 8 WPF)
+│   ├── NetGuard.sln        # Visual Studio / dotnet solution
+│   ├── NetGuard.Core/      # Core library (i18n, models, risk engine, Clash client, traffic auditor)
+│   ├── NetGuard.Windows/   # WPF floating HUD, system tray, 4-tab console & Windows system probes
+│   └── NetGuard.Tests/     # 19 Windows Core adversarial & traffic audit tests
 ├── docs/                   # Anonymized live-rendered HUD, Console & Traffic Audit screenshots
 ├── Localization.swift      # Zero-dependency Chinese / English localization engine
 ├── Models.swift            # Data models, ASN intel, timing breakdown, traffic audit & Clash models

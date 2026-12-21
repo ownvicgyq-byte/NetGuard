@@ -1,0 +1,37 @@
+name: CI Build & Test (Windows + macOS)
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'windows/**'
+      - '*.swift'
+      - '.github/workflows/ci.yml'
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Run 19 Windows Core adversarial & traffic tests
+        run: dotnet run --project windows/NetGuard.Tests/NetGuard.Tests.csproj -c Release
+      - name: Build Windows WPF Release executable
+        run: dotnet build windows/NetGuard.Windows/NetGuard.Windows.csproj -c Release -warnaserror:false
+
+  test-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run 19 macOS adversarial & traffic tests
+        run: |
+          swiftc -parse-as-library \
+            -framework AppKit -framework SwiftUI -framework Combine -framework UserNotifications \
+            Localization.swift Models.swift TrafficMonitor.swift NetworkMonitor.swift AdversarialTests.swift \
+            -o /tmp/netguard_tests
+          /tmp/netguard_tests
+          rm -f /tmp/netguard_tests

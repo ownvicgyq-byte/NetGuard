@@ -155,7 +155,7 @@ final class NetworkMonitor: ObservableObject {
     var l10n: L10n { L10n(lang: resolvedLanguage) }
 
     nonisolated static var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.3.0"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.0.0"
     }
 
     private var isInitializing = true

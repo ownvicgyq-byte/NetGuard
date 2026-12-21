@@ -1,4 +1,4 @@
-name: Release macOS DMG
+name: Release macOS & Windows
 
 on:
   push:
@@ -7,16 +7,18 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v1.3.0)'
+        description: 'Release tag (e.g. v2.0.0)'
         required: true
-        default: 'v1.3.0'
+        default: 'v2.0.0'
 
 permissions:
   contents: write
 
 jobs:
-  build-and-release:
+  build-macos:
     runs-on: macos-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -33,7 +35,7 @@ jobs:
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
-      - name: Run risk engine adversarial tests
+      - name: Run macOS adversarial & traffic tests (19 cases)
         run: |
           swiftc -parse-as-library \
             -framework AppKit -framework SwiftUI -framework Combine -framework UserNotifications \
@@ -50,11 +52,11 @@ jobs:
             ./build.sh
           file "$PWD/dist/网络哨兵.app/Contents/MacOS/NetGuard"
 
-      - name: Package .dmg installer & checksums
+      - name: Package macOS .dmg installer
         run: |
           TAG="${{ steps.meta.outputs.tag }}"
           DMG_NAME="NetGuard-${TAG}-macOS-Universal.dmg"
-          mkdir -p dmg_stage release_assets
+          mkdir -p dmg_stage macos_assets
           cp -R "$PWD/dist/网络哨兵.app" dmg_stage/
           ln -s /Applications dmg_stage/Applications
 
@@ -62,46 +64,128 @@ jobs:
             -volname "NetGuard 网络哨兵 ${TAG}" \
             -srcfolder dmg_stage \
             -ov -format UDZO \
-            "release_assets/${DMG_NAME}"
+            "macos_assets/${DMG_NAME}"
 
-          (
-            cd release_assets
-            shasum -a 256 "${DMG_NAME}" > SHA256SUMS.txt
-            cat SHA256SUMS.txt
-          )
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-release-assets
+          path: macos_assets/*
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Resolve version tag
+        id: meta
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $tag = "${{ github.event.inputs.tag }}"
+          } else {
+            $tag = "${{ github.ref_name }}"
+          }
+          $ver = $tag.TrimStart('v', 'V')
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "version=$ver" >> $env:GITHUB_OUTPUT
+
+      - name: Run Windows NetGuard.Core adversarial & traffic tests (19 cases)
+        shell: pwsh
+        run: |
+          dotnet run --project windows/NetGuard.Tests/NetGuard.Tests.csproj -c Release
+
+      - name: Publish standalone single-file Windows x64 .exe
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.meta.outputs.version }}"
+          dotnet publish windows/NetGuard.Windows/NetGuard.Windows.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true `
+            -p:DebugType=None `
+            -p:DebugSymbols=false `
+            -p:Version=$ver `
+            -o windows/publish/win-x64
+
+      - name: Package Windows release assets (.exe + .zip)
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          New-Item -ItemType Directory -Force -Path win_assets, win_stage | Out-Null
+          $exeSrc = "windows/publish/win-x64/NetGuard.exe"
+          $exeOut = "win_assets/NetGuard-$tag-Windows-x64.exe"
+          Copy-Item $exeSrc $exeOut -Force
+
+          Copy-Item $exeSrc "win_stage/NetGuard.exe" -Force
+          Copy-Item "README.md" "win_stage/README.md" -Force
+          Copy-Item "README_EN.md" "win_stage/README_EN.md" -Force
+          Copy-Item "LICENSE" "win_stage/LICENSE" -Force
+          Compress-Archive -Path "win_stage/*" -DestinationPath "win_assets/NetGuard-$tag-Windows-x64.zip" -Force
+
+          Get-ChildItem win_assets | Format-Table Name, Length
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-release-assets
+          path: win_assets/*
+
+  publish-release:
+    needs: [build-macos, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download all release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: all_assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        run: |
+          cd all_assets
+          sha256sum NetGuard-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
 
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="${{ steps.meta.outputs.tag }}"
-          DMG_PATH="release_assets/NetGuard-${TAG}-macOS-Universal.dmg"
-          SUM_PATH="release_assets/SHA256SUMS.txt"
-
+          TAG="${{ needs.build-macos.outputs.tag }}"
           cat > release_notes.md <<'EOF'
-          ## 网络哨兵 · NetGuard __TAG__ (macOS Universal)
+          ## 网络哨兵 · NetGuard __TAG__ (macOS Universal + Windows x64)
 
-          **Download / 下载安装**：下载下方 `NetGuard-__TAG__-macOS-Universal.dmg`，双击打开后将 **网络哨兵.app** 拖入 `Applications` 即可使用（支持 Apple Silicon & Intel，macOS 14.0+）。
-
-          > ⚠️ **首次打开提示**：由于开源个人版本未购买 Apple 开发者年度付费公证证书（使用 ad-hoc 签名），首次运行如遇到 macOS Gatekeeper 提示“无法验证开发者”，可在终端执行以下命令解除隔离属性后双击打开：
-          > ```bash
-          > xattr -cr /Applications/网络哨兵.app
-          > ```
+          ### Download / 下载安装
+          - **Windows 10 / 11 (x64)**：下载下方 `NetGuard-__TAG__-Windows-x64.exe`（独立单文件绿色版，无需安装 .NET 运行时，双击即用）或 `NetGuard-__TAG__-Windows-x64.zip`。
+            > ℹ️ 首次运行如遇 Windows SmartScreen 提示“Windows 已保护你的电脑”（个人开源版本未购买付费 EV 代码签名证书），点击 **「更多信息 → 仍要运行」** 即可。
+          - **macOS 14.0+ (Apple Silicon & Intel Universal)**：下载下方 `NetGuard-__TAG__-macOS-Universal.dmg`，双击打开后拖入 `Applications` 即可。
+            > ℹ️ macOS 首次运行如遇 Gatekeeper 提示，在终端执行一次 `xattr -cr /Applications/网络哨兵.app` 即可打开。
 
           ### Highlights / 更新亮点
-          - **双引擎梯子流量审计 (Dual-Engine Proxy Traffic Audit)**：新增「流量审计」控制台标签页与悬浮窗底部速率条！主引擎对接 Clash / Mihomo `/connections` API，**自动剔除 `DIRECT` 直连、只精算真正消耗梯子额度的进程与具体域名**；未开启外部控制时自动无缝回退至 macOS 原生 `nettop` 全机增量排行（免 `sudo`）。
-          - **防浪费管控辅助（绝不自动杀进程）**：支持展开单应用具体访问域名与命中规则、**一键复制 Clash `PROCESS-NAME` / `DOMAIN-SUFFIX` `DIRECT` 规则**止损，并可配置单应用超额耗流原生通知提醒（`50/100/300/500 MB`）。
-          - **双语 UI 国际化 & 原生系统通知 & 一键检查更新**：全界面支持实时中/英切换，高危/漂移/超额推送原生横幅通知，支持 GitHub Releases 一键检查更新。
-          - **深度网络体检 & 隐蔽静默模式**：`DNS / TCP / TLS / 首包等待` 四段可视化耗时拆解、时区/DNS 一致性体检、ASN 住宅/机房识别与后台零 OpenAI 触达静默巡检。
-          - **Universal macOS 二进制**：单包原生支持 Apple Silicon (`arm64`) 与 Intel (`x86_64`)，已通过全部 19 项自动化对抗与流量审计测试。
+          - **完整原生 Windows 10/11 客户端正式上线 (Native WPF .NET 8)**：与 macOS 版功能 100% 对齐——支持可拖动置顶暗黑悬浮窗（极简胶囊/完整卡片）、动态状态系统托盘、Windows 原生系统通知、注册表系统代理与 Wintun 虚拟网卡识别、系统 DNS 健康体检、开机自启与手动一键安全退出 ChatGPT / Codex。
+          - **双引擎梯子流量审计 (Dual-Engine Proxy Traffic Audit)**：对接 Clash / Mihomo `/connections` API 自动剔除 `DIRECT` 直连、只精算梯子代理流量与具体域名，一键复制 `PROCESS-NAME` / `DOMAIN-SUFFIX` `DIRECT` 规则，并内置系统原生兜底统计与单应用超额提醒（**绝不自动强杀任何进程**）。
+          - **深度网络体检 & ASN 住宅/机房识别**：四段耗时拆解（`DNS / TCP / TLS / 首包等待`）、出口时区一致性比对、按 IP 缓存 ASN 家宽/机房识别。
+          - **隐蔽静默巡检模式 (默认开启) & 中英双语 UI & 一键检查更新**：后台定时巡检零 OpenAI 触达，全界面实时中/英双语切换，双平台各通过 19 项自动化对抗与流量审计测试。
           EOF
-          sed -i '' "s/__TAG__/${TAG}/g" release_notes.md
+          sed -i "s/__TAG__/${TAG}/g" release_notes.md
 
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$DMG_PATH" "$SUM_PATH" --clobber
+            gh release upload "$TAG" all_assets/* --clobber
             gh release edit "$TAG" --notes-file release_notes.md
           else
-            gh release create "$TAG" "$DMG_PATH" "$SUM_PATH" \
-              --title "NetGuard ${TAG} (macOS Universal)" \
+            gh release create "$TAG" all_assets/* \
+              --title "NetGuard ${TAG} (macOS + Windows)" \
               --notes-file release_notes.md
           fi

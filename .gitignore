@@ -1,6 +1,9 @@
 .DS_Store
 AppIcon.iconset/
-*.app/
-*.icns
-*.tmp
-LiveProbeCheck.swift
+dist/
+dmg_stage/
+release_assets/
+windows/*/bin/
+windows/*/obj/
+windows/publish/
+*.user

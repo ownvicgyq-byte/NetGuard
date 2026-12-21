@@ -2,14 +2,14 @@
   <strong>简体中文</strong> | <a href="./README_EN.md">English</a>
 </p>
 
-# 网络哨兵 · NetGuard (macOS)
+# 网络哨兵 · NetGuard (macOS & Windows)
 
-[![Release macOS DMG](https://github.com/ownvicgyq-byte/NetGuard/actions/workflows/release.yml/badge.svg)](https://github.com/ownvicgyq-byte/NetGuard/actions/workflows/release.yml)
-[![Latest Release](https://img.shields.io/github/v/release/ownvicgyq-byte/NetGuard?label=Download%20DMG)](https://github.com/ownvicgyq-byte/NetGuard/releases/latest)
-[![Platform](https://img.shields.io/badge/macOS-14.0%2B%20Universal-blue.svg)](https://github.com/ownvicgyq-byte/NetGuard/releases)
+[![Release macOS & Windows](https://github.com/ownvicgyq-byte/NetGuard/actions/workflows/release.yml/badge.svg)](https://github.com/ownvicgyq-byte/NetGuard/actions/workflows/release.yml)
+[![Latest Release](https://img.shields.io/github/v/release/ownvicgyq-byte/NetGuard?label=Download%20macOS%20%2F%20Windows)](https://github.com/ownvicgyq-byte/NetGuard/releases/latest)
+[![Platform](https://img.shields.io/badge/Platform-macOS%2014%2B%20%7C%20Windows%2010%2F11-blue.svg)](https://github.com/ownvicgyq-byte/NetGuard/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](./LICENSE)
 
-一款为 **ChatGPT / Codex / AI 重度用户** 打造的原生 macOS 轻量级网络环境与风控预警工具（纯 SwiftUI + AppKit，零外部依赖，物理内存仅 ~38 MB，支持中/英双语 UI）。
+一款为 **ChatGPT / Codex / AI 重度用户** 打造的跨平台原生轻量级网络环境与风控预警工具（macOS 为纯 SwiftUI + AppKit，Windows 为原生 .NET 8 WPF 独立单文件 `.exe`，均无需额外外部依赖，支持中/英双语 UI）。
 
 提供 **置顶可拖动磨砂悬浮窗**、**顶部菜单栏状态指示器** 以及 **完整可视化控制台**，实时监测出口 IP 纯净度（ASN 家宽/机房识别）、IPv4/IPv6 泄露、分流劫持、DNS/TCP/TLS/TTFB 耗时拆解与时区一致性，支持 **Clash / Mihomo 节点只读联动**、**隐蔽静默巡检模式**、**macOS 原生系统通知** 与 **一键安全完全退出 ChatGPT / Codex**。
 
@@ -74,20 +74,39 @@
 
 ## 安装方式
 
-### 方式一：直接下载安装包（推荐）
+### 方式一：直接下载预编译安装包（推荐）
 
-前往 [GitHub Releases](https://github.com/ownvicgyq-byte/NetGuard/releases/latest) 下载最新的 `NetGuard-v*-macOS-Universal.dmg`（原生支持 Apple Silicon & Intel，要求 macOS 14.0+）：
+前往 [GitHub Releases](https://github.com/ownvicgyq-byte/NetGuard/releases/latest) 按系统下载最新版：
 
-1. 双击打开 `.dmg`，将 **网络哨兵.app** 拖入 `Applications` 文件夹。
-2. 由于个人开源项目未购买 Apple 付费公证证书（采用 ad-hoc 签名），首次打开若提示「无法验证开发者」，在终端执行一次以下命令解除隔离即可：
+#### Windows 10 / 11 (x64)
+1. 下载 `NetGuard-v*-Windows-x64.exe`（独立单文件绿色版，已内置运行时，**无需安装 .NET**，双击即用）或 `NetGuard-v*-Windows-x64.zip`。
+2. 首次运行如遇 Windows SmartScreen 提示“Windows 已保护你的电脑”（个人开源版本未购买付费代码签名证书），点击 **「更多信息 → 仍要运行」** 即可。
+
+#### macOS 14.0+ (Apple Silicon & Intel Universal)
+1. 下载 `NetGuard-v*-macOS-Universal.dmg`，双击打开后将 **网络哨兵.app** 拖入 `Applications` 文件夹。
+2. 首次打开若提示「无法验证开发者」（ad-hoc 签名），在终端执行一次解除隔离即可：
    ```bash
    xattr -cr /Applications/网络哨兵.app
    ```
 
-### 方式二：从源码一键编译打包
+### 方式二：从源码编译
 
-**环境要求**：macOS 14.0+、Xcode Command Line Tools（`xcode-select --install`）
+#### Windows（需要 .NET 8 SDK）
+```powershell
+git clone https://github.com/ownvicgyq-byte/NetGuard.git
+cd NetGuard
 
+# 运行 19 项核心风控与流量审计测试
+dotnet run --project windows/NetGuard.Tests/NetGuard.Tests.csproj -c Release
+
+# 编译为独立单文件 NetGuard.exe
+dotnet publish windows/NetGuard.Windows/NetGuard.Windows.csproj `
+  -c Release -r win-x64 --self-contained true `
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+  -o windows/publish/win-x64
+```
+
+#### macOS（需要 macOS 14.0+ 与 Xcode Command Line Tools）
 ```bash
 git clone https://github.com/ownvicgyq-byte/NetGuard.git
 cd NetGuard
@@ -101,7 +120,7 @@ chmod +x build.sh
 UNIVERSAL=true ./build.sh
 ```
 
-### 运行风控引擎对抗测试（19 项用例）
+### 运行 macOS 风控引擎对抗测试（19 项用例）
 
 ```bash
 swiftc -parse-as-library \
@@ -117,7 +136,13 @@ swiftc -parse-as-library \
 ```text
 NetGuard/
 ├── .github/workflows/
-│   └── release.yml         # GitHub Actions 自动测试、编译 Universal .app 并打包 .dmg 发布
+│   ├── ci.yml              # 双平台 Push/PR 自动化构建与 19 项测试门禁
+│   └── release.yml         # macOS Universal .dmg + Windows x64 .exe/.zip 自动发布
+├── windows/                # Windows 10/11 原生客户端 (.NET 8 WPF)
+│   ├── NetGuard.sln        # Visual Studio / dotnet 解决方案
+│   ├── NetGuard.Core/      # 跨平台核心库（双语/模型/风控引擎/Clash 联动/流量审计）
+│   ├── NetGuard.Windows/   # WPF 悬浮窗、系统托盘、四标签控制台与 Windows 原生探针
+│   └── NetGuard.Tests/     # Windows 端 19 项自动化对抗与流量审计测试
 ├── docs/                   # 脱敏实机预览图（中/英双语 HUD、控制台与流量审计）
 ├── Localization.swift      # 零依赖中/英双语本地化引擎
 ├── Models.swift            # 数据模型、ASN 分类、耗时拆解、流量审计与 Clash 节点模型
