@@ -3,7 +3,7 @@ set -euo pipefail
 
 SRC_DIR="$(cd "$(dirname "$0")" && pwd)"
 APP_DIR="${APP_DIR:-$HOME/Desktop/网络哨兵.app}"
-VERSION="${VERSION:-2.0.0}"
+VERSION="${VERSION:-2.1.0}"
 UNIVERSAL="${UNIVERSAL:-false}"
 ICONSET_TMP="$(mktemp -d)"
 ICONSET_DIR="$ICONSET_TMP/AppIcon.iconset"

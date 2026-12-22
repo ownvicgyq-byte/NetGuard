@@ -145,7 +145,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     // MARK: - Floating HUD Panel
 
     private func setupFloatingPanel() {
-        let contentRect = NSRect(x: 0, y: 0, width: 344, height: 480)
+        let contentRect = NSRect(x: 0, y: 0, width: 328, height: 420)
         panel = FloatingPanel(
             contentRect: contentRect,
             styleMask: [.borderless, .nonactivatingPanel],
@@ -213,8 +213,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard let panel = panel, let contentView = hudHostingController?.view else { return }
         contentView.layoutSubtreeIfNeeded()
         let fitting = contentView.fittingSize
-        let targetWidth: CGFloat = isExpanded ? 344 : 332
-        let targetHeight: CGFloat = isExpanded ? max(430, fitting.height) : 42
+        let targetWidth: CGFloat = isExpanded ? 328 : 316
+        let targetHeight: CGFloat = isExpanded ? max(380, fitting.height) : 38
 
         let oldFrame = panel.frame
         let newOriginX = oldFrame.maxX - targetWidth
@@ -273,7 +273,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         let hosting = NSHostingController(rootView: consoleView)
         let win = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 780, height: 620),
+            contentRect: NSRect(x: 0, y: 0, width: 860, height: 640),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
@@ -281,7 +281,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         win.delegate = self
         win.title = monitor.l10n("网络哨兵 · 控制台", "NetGuard Console")
         win.titlebarAppearsTransparent = true
-        win.backgroundColor = NSColor(calibratedRed: 0.08, green: 0.09, blue: 0.11, alpha: 1.0)
+        win.backgroundColor = NSColor(calibratedRed: 0.055, green: 0.063, blue: 0.082, alpha: 1.0)
         win.isReleasedWhenClosed = false
         win.contentViewController = hosting
         win.center()

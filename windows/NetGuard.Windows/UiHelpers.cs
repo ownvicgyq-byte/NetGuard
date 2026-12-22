@@ -34,36 +34,54 @@ public static class UiHelpers
         return br;
     }
 
-    public static Border CreatePill(string text, string hexColor, double fontSize = 10)
+    public static Border CreatePill(string text, string hexColor, double fontSize = 9.5)
     {
         return new Border
         {
-            Background = BrushFromHex(hexColor, 46),
-            BorderBrush = BrushFromHex(hexColor, 95),
-            BorderThickness = new Thickness(0.8),
-            CornerRadius = new CornerRadius(10),
-            Padding = new Thickness(7, 2, 7, 2),
+            Background = BrushFromHex(hexColor, 32),
+            CornerRadius = new CornerRadius(5),
+            Padding = new Thickness(6.5, 2, 6.5, 2),
             Child = new TextBlock
             {
                 Text = text,
                 Foreground = BrushFromHex(hexColor),
                 FontSize = fontSize,
-                FontWeight = FontWeights.Bold,
+                FontWeight = FontWeights.SemiBold,
                 FontFamily = MonoFont
             }
         };
     }
 
-    public static Border CreateCard(UIElement child, double radius = 10, Thickness? padding = null, double bgAlpha = 0.06)
+    public static Border CreateCard(UIElement child, double radius = 12, Thickness? padding = null, double bgAlpha = 0.038)
     {
         return new Border
         {
             Background = WhiteAlpha(bgAlpha),
+            BorderBrush = WhiteAlpha(0.085),
+            BorderThickness = new Thickness(0.8),
             CornerRadius = new CornerRadius(radius),
-            Padding = padding ?? new Thickness(12),
+            Padding = padding ?? new Thickness(14),
             Child = child
         };
     }
+
+    public static Border HairlineH(double marginY = 0) => new()
+    {
+        Height = 0.8,
+        Background = WhiteAlpha(0.085),
+        Margin = new Thickness(0, marginY, 0, marginY)
+    };
+
+    public static Border HairlineV() => new()
+    {
+        Width = 0.8,
+        Background = WhiteAlpha(0.085)
+    };
+
+    public static Brush GlassRimBrush() => new LinearGradientBrush(
+        Color.FromArgb(52, 255, 255, 255),
+        Color.FromArgb(14, 255, 255, 255),
+        90);
 
     public static Button CreateActionButton(
         string text,

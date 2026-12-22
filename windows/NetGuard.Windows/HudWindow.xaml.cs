@@ -157,13 +157,13 @@ public partial class HudWindow : Window
 
         var container = new Border
         {
-            Width = 344,
-            Height = 44,
-            Background = UiHelpers.DarkAlpha(15, 19, 26, 0.92),
-            BorderBrush = UiHelpers.BrushFromHex(riskHex, 145),
-            BorderThickness = new Thickness(1.2),
-            CornerRadius = new CornerRadius(22),
-            Padding = new Thickness(12, 6, 10, 6),
+            Width = 324,
+            Height = 38,
+            Background = UiHelpers.DarkAlpha(14, 17, 23, 0.94),
+            BorderBrush = UiHelpers.GlassRimBrush(),
+            BorderThickness = new Thickness(0.85),
+            CornerRadius = new CornerRadius(19),
+            Padding = new Thickness(12, 4, 10, 4),
             Child = row
         };
         container.MouseLeftButtonDown += OnDragMouseDown;
@@ -528,12 +528,12 @@ public partial class HudWindow : Window
 
         var shell = new Border
         {
-            Width = 352,
-            Background = UiHelpers.DarkAlpha(15, 19, 26, 0.93),
-            BorderBrush = UiHelpers.BrushFromHex(riskHex, 130),
-            BorderThickness = new Thickness(1.2),
+            Width = 336,
+            Background = UiHelpers.DarkAlpha(14, 17, 23, 0.94),
+            BorderBrush = UiHelpers.GlassRimBrush(),
+            BorderThickness = new Thickness(0.85),
             CornerRadius = new CornerRadius(16),
-            Padding = new Thickness(14),
+            Padding = new Thickness(15),
             Child = root
         };
         shell.MouseLeftButtonDown += OnDragMouseDown;

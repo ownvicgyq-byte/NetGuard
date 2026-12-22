@@ -12,374 +12,473 @@ struct ConsoleView: View {
     private var lang: ResolvedLanguage { monitor.resolvedLanguage }
 
     private var riskColor: Color {
-        monitor.snapshot?.riskLevel.color ?? .gray
+        monitor.snapshot?.riskLevel.color ?? NGTheme.textMuted
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            // Top Navigation Bar
-            HStack(spacing: 12) {
-                HStack(spacing: 8) {
-                    PulsingDot(color: riskColor, active: monitor.isChecking)
-                    Text(L("网络哨兵 · 控制台", "NetGuard Console"))
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundColor(.white)
+        HStack(spacing: 0) {
+            sidebar
+            Rectangle()
+                .fill(NGTheme.hairline)
+                .frame(width: 0.5)
+            mainContent
+        }
+        .frame(minWidth: 820, minHeight: 580)
+        .background(NGTheme.canvasBg)
+        .preferredColorScheme(.dark)
+    }
+
+    // MARK: - Left Sidebar (Linear / OrbStack / macOS Sequoia Aesthetic)
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // App Brand Header
+            HStack(spacing: 9) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [RiskLevel.safe.color.opacity(0.22), NGTheme.accent.opacity(0.14)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 26, height: 26)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5)
+                        )
+                    Image(systemName: "shield.lefthalf.filled")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(RiskLevel.safe.color)
                 }
 
-                Spacer()
-
-                Picker("", selection: $monitor.consoleSelectedTab) {
-                    Text(L("实时监控", "Overview")).tag(0)
-                    Text(L("流量审计", "Traffic")).tag(1)
-                    Text(L("检测记录 (\(monitor.logs.count))", "Logs (\(monitor.logs.count))")).tag(2)
-                    Text(L("偏好设置", "Preferences")).tag(3)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(L("网络哨兵", "NetGuard"))
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(NGTheme.textPrimary)
+                    Text("v\(NetworkMonitor.appVersion)")
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .foregroundColor(NGTheme.textMuted)
                 }
-                .pickerStyle(.segmented)
-                .frame(width: 360)
-
                 Spacer()
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 18)
+            .padding(.bottom, 18)
+
+            // Navigation List
+            VStack(spacing: 3) {
+                navItem(index: 0, icon: "waveform.path.ecg", title: L("实时监控", "Overview"), badge: nil)
+                navItem(index: 1, icon: "arrow.up.arrow.down.circle", title: L("流量审计", "Traffic Audit"), badge: nil)
+                navItem(index: 2, icon: "list.bullet.rectangle", title: L("检测记录", "Probe Logs"), badge: monitor.logs.isEmpty ? nil : "\(monitor.logs.count)")
+                navItem(index: 3, icon: "gearshape", title: L("偏好设置", "Preferences"), badge: nil)
+            }
+            .padding(.horizontal, 10)
+
+            Spacer()
+
+            // Live Mini Status Footer inside Sidebar
+            VStack(alignment: .leading, spacing: 8) {
+                if let snap = monitor.snapshot {
+                    HStack(spacing: 6) {
+                        PulsingDot(color: riskColor, active: monitor.isChecking)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("\(snap.riskLevel.label(lang)) · \(snap.riskScore)")
+                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                .foregroundColor(riskColor)
+                            Text(snap.chatgptTrace.ok ? "\(snap.chatgptTrace.loc) · \(ngFormatLatency(snap.chatgptTrace.ttfbSeconds))" : L("离线", "Offline"))
+                                .font(.system(size: 10, design: .monospaced))
+                                .foregroundColor(NGTheme.textMuted)
+                        }
+                        Spacer()
+                    }
+                    .padding(9)
+                    .background(NGTheme.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(NGTheme.hairline, lineWidth: 0.5)
+                    )
+                }
 
                 Button {
                     Task { await monitor.checkNow(forceFull: true) }
                 } label: {
-                    HStack(spacing: 4) {
+                    HStack(spacing: 6) {
                         Image(systemName: "arrow.clockwise")
-                        Text(monitor.isChecking ? L("检测中...", "Checking...") : L("全量检测", "Full Check"))
+                            .font(.system(size: 10.5, weight: .semibold))
+                        Text(monitor.isChecking ? L("正在探测…", "Probing…") : L("立即全量检测", "Run Full Check"))
+                            .font(.system(size: 11.5, weight: .semibold))
                     }
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 5)
-                    .background(Color.accentColor.opacity(0.85))
-                    .clipShape(RoundedRectangle(cornerRadius: 7))
+                    .foregroundColor(NGTheme.textPrimary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 7)
+                    .background(Color.white.opacity(0.08))
+                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5)
+                    )
                 }
                 .buttonStyle(.plain)
                 .disabled(monitor.isChecking)
             }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 12)
-            .background(Color.white.opacity(0.04))
-
-            Divider().background(Color.white.opacity(0.1))
-
-            // Main Content
-            Group {
-                if monitor.consoleSelectedTab == 0 {
-                    overviewTab
-                } else if monitor.consoleSelectedTab == 1 {
-                    trafficTab
-                } else if monitor.consoleSelectedTab == 2 {
-                    logsTab
-                } else {
-                    settingsTab
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(12)
         }
-        .frame(minWidth: 740, minHeight: 560)
-        .background(Color(red: 0.08, green: 0.09, blue: 0.11))
-        .preferredColorScheme(.dark)
+        .frame(width: 178)
+        .background(NGTheme.sidebarBg)
     }
 
-    // MARK: - Tab 0: Overview
+    private func navItem(index: Int, icon: String, title: String, badge: String?) -> some View {
+        let selected = monitor.consoleSelectedTab == index
+        return Button {
+            monitor.consoleSelectedTab = index
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                    .foregroundColor(selected ? NGTheme.textPrimary : NGTheme.textSecondary)
+                    .frame(width: 16)
+                Text(title)
+                    .font(.system(size: 12, weight: selected ? .semibold : .medium))
+                    .foregroundColor(selected ? NGTheme.textPrimary : NGTheme.textSecondary)
+                Spacer()
+                if let b = badge {
+                    Text(b)
+                        .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                        .foregroundColor(NGTheme.textMuted)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(Color.white.opacity(0.06))
+                        .clipShape(Capsule())
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(selected ? Color.white.opacity(0.085) : Color.clear)
+            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Right Content Pane
+
+    private var mainContent: some View {
+        Group {
+            if monitor.consoleSelectedTab == 0 {
+                overviewTab
+            } else if monitor.consoleSelectedTab == 1 {
+                trafficTab
+            } else if monitor.consoleSelectedTab == 2 {
+                logsTab
+            } else {
+                settingsTab
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    // MARK: - Tab 0: Overview (Airy, High-Contrast, Hairline KPI Strip)
 
     private var overviewTab: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 18) {
                 if let snap = monitor.snapshot {
-                    // Hero Row: Risk Gauge + IP Summary
-                    HStack(spacing: 14) {
-                        // Risk Score Gauge
-                        VStack(spacing: 8) {
-                            ZStack {
-                                Circle()
-                                    .stroke(Color.white.opacity(0.1), lineWidth: 9)
-                                    .frame(width: 88, height: 88)
-                                Circle()
-                                    .trim(from: 0, to: CGFloat(snap.riskScore) / 100.0)
-                                    .stroke(riskColor, style: StrokeStyle(lineWidth: 9, lineCap: .round))
-                                    .rotationEffect(.degrees(-90))
-                                    .frame(width: 88, height: 88)
-                                VStack(spacing: 1) {
-                                    Text("\(snap.riskScore)")
-                                        .font(.system(size: 24, weight: .heavy, design: .monospaced))
-                                        .foregroundColor(riskColor)
-                                    Text(snap.riskLevel.label(lang))
-                                        .font(.system(size: 11, weight: .bold))
-                                        .foregroundColor(riskColor)
-                                }
-                            }
-                            Text(L("危险度评分 (0-100)", "Risk Score (0–100)"))
-                                .font(.system(size: 10))
-                                .foregroundColor(.white.opacity(0.55))
-                        }
-                        .frame(width: 150)
-                        .padding(.vertical, 14)
-                        .background(Color.white.opacity(0.05))
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                    // Unified Hero Panel (IP + Metadata + Minimalist Thin Ring Gauge)
+                    VStack(spacing: 0) {
+                        HStack(alignment: .center, spacing: 18) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack(spacing: 7) {
+                                    Text(snap.probeMode == .stealth
+                                         ? L("实时出口 · 静默巡检", "LIVE EXIT · STEALTH")
+                                         : L("ChatGPT 实时出口 · 全量", "CHATGPT LIVE EXIT · FULL"))
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .tracking(0.5)
+                                        .foregroundColor(NGTheme.textMuted)
 
-                        // Exit IP & Routing Card
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack(spacing: 6) {
-                                Text(snap.probeMode == .stealth
-                                     ? L("实时出口 (静默巡检)", "Live Exit (Stealth)")
-                                     : L("ChatGPT 实时出口 (全量)", "ChatGPT Live Exit (Full)"))
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundColor(.white.opacity(0.6))
-                                Spacer()
-                                if snap.ipIntel.ok {
-                                    tagPill(snap.ipIntel.category.badgeText(lang), color: snap.ipIntel.category.color)
-                                }
-                                if snap.chatgptTrace.ok {
-                                    tagPill(
-                                        snap.chatgptTrace.isIPv6 ? L("IPv6 高危", "IPv6 Risk") : L("固定 IPv4", "IPv4"),
-                                        color: snap.chatgptTrace.isIPv6 ? RiskLevel.danger.color : RiskLevel.safe.color
-                                    )
-                                    tagPill("\(snap.chatgptTrace.loc) · \(snap.chatgptTrace.colo)", color: .cyan)
-                                }
-                            }
-
-                            HStack(spacing: 8) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(snap.chatgptTrace.ok ? snap.chatgptTrace.ip : L("无法连接", "Unreachable"))
-                                        .font(.system(size: 20, weight: .bold, design: .monospaced))
-                                        .foregroundColor(snap.chatgptTrace.ok ? .white : RiskLevel.danger.color)
-                                        .textSelection(.enabled)
                                     if snap.ipIntel.ok {
-                                        Text("\(snap.ipIntel.shortOrgLabel(lang))\(snap.ipIntel.locationLabel.isEmpty ? "" : " · \(snap.ipIntel.locationLabel)")")
-                                            .font(.system(size: 11, design: .monospaced))
-                                            .foregroundColor(snap.ipIntel.category.color.opacity(0.92))
-                                            .lineLimit(1)
+                                        softPill(snap.ipIntel.category.badgeText(lang), color: snap.ipIntel.category.color)
+                                    }
+                                    if snap.chatgptTrace.ok {
+                                        softPill(
+                                            snap.chatgptTrace.isIPv6 ? "IPv6" : "IPv4",
+                                            color: snap.chatgptTrace.isIPv6 ? RiskLevel.danger.color : RiskLevel.safe.color
+                                        )
+                                        softPill("\(snap.chatgptTrace.loc) · \(snap.chatgptTrace.colo)", color: NGTheme.accent)
                                     }
                                 }
-                                Spacer()
-                                Button {
-                                    monitor.lockCurrentIPAsBaseline()
-                                } label: {
-                                    Label(L("设为安全基准", "Pin Baseline"), systemImage: "lock.fill")
-                                        .font(.system(size: 11, weight: .medium))
-                                        .padding(.horizontal, 9)
-                                        .padding(.vertical, 4)
-                                        .background(Color.white.opacity(0.1))
-                                        .clipShape(RoundedRectangle(cornerRadius: 6))
+
+                                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                    Text(snap.chatgptTrace.ok ? snap.chatgptTrace.ip : L("无法连接", "Unreachable"))
+                                        .font(.system(size: 24, weight: .semibold, design: .monospaced))
+                                        .foregroundColor(snap.chatgptTrace.ok ? NGTheme.textPrimary : RiskLevel.danger.color)
+                                        .textSelection(.enabled)
+
+                                    Button {
+                                        monitor.lockCurrentIPAsBaseline()
+                                    } label: {
+                                        HStack(spacing: 4) {
+                                            Image(systemName: "lock")
+                                                .font(.system(size: 9.5))
+                                            Text(L("设为基准", "Pin Baseline"))
+                                                .font(.system(size: 10.5, weight: .medium))
+                                        }
+                                        .foregroundColor(NGTheme.textSecondary)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 3.5)
+                                        .background(Color.white.opacity(0.06))
+                                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                    }
+                                    .buttonStyle(.plain)
                                 }
-                                .buttonStyle(.plain)
+
+                                if snap.ipIntel.ok {
+                                    Text("\(snap.ipIntel.shortOrgLabel(lang))\(snap.ipIntel.locationLabel.isEmpty ? "" : "  ·  \(snap.ipIntel.locationLabel)")")
+                                        .font(.system(size: 11.5))
+                                        .foregroundColor(NGTheme.textSecondary)
+                                        .lineLimit(1)
+                                }
+
+                                // Subtle Inline Clash & Baseline Strip
+                                HStack(spacing: 12) {
+                                    if let clash = snap.clashInfo, clash.connected {
+                                        HStack(spacing: 5) {
+                                            Image(systemName: "bolt.fill")
+                                                .font(.system(size: 9.5))
+                                                .foregroundColor(NGTheme.purple)
+                                            Text(clash.shortNodeDisplay)
+                                                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                                                .foregroundColor(NGTheme.textPrimary.opacity(0.9))
+                                            if !clash.nodeType.isEmpty {
+                                                softPill(clash.nodeType, color: NGTheme.indigo)
+                                            }
+                                            softPill(clash.modeBadge, color: NGTheme.purple)
+                                        }
+                                    } else {
+                                        Text(snap.probeMode == .stealth
+                                             ? L("后台定时巡检零 OpenAI 触达", "Zero OpenAI hits on background polls")
+                                             : (snap.generalTrace.ok ? L("普通出口 \(snap.generalTrace.ip) (\(snap.generalTrace.loc))", "General \(snap.generalTrace.ip) (\(snap.generalTrace.loc))") : L("普通出口异常", "General probe failed")))
+                                            .font(.system(size: 11))
+                                            .foregroundColor(NGTheme.textMuted)
+                                    }
+
+                                    Spacer(minLength: 4)
+
+                                    if !monitor.baselineIP.isEmpty {
+                                        Text(L("基准 ", "Pinned ") + monitor.baselineIP)
+                                            .font(.system(size: 10.5, design: .monospaced))
+                                            .foregroundColor(snap.ipChangedFromBaseline ? RiskLevel.danger.color : NGTheme.textMuted)
+                                    }
+                                }
+                                .padding(.top, 2)
                             }
 
-                            if let clash = snap.clashInfo {
+                            Spacer(minLength: 8)
+
+                            // Minimalist Thin-Arc Risk Score Ring
+                            ZStack {
+                                Circle()
+                                    .stroke(Color.white.opacity(0.08), lineWidth: 5)
+                                    .frame(width: 78, height: 78)
+                                Circle()
+                                    .trim(from: 0, to: max(0.03, CGFloat(snap.riskScore) / 100.0))
+                                    .stroke(riskColor, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                                    .rotationEffect(.degrees(-90))
+                                    .frame(width: 78, height: 78)
+                                VStack(spacing: 1) {
+                                    Text("\(snap.riskScore)")
+                                        .font(.system(size: 22, weight: .bold, design: .monospaced))
+                                        .foregroundColor(NGTheme.textPrimary)
+                                    Text(snap.riskLevel.label(lang))
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundColor(riskColor)
+                                }
+                            }
+                        }
+                        .padding(18)
+
+                        // Unified Hairline 4-KPI Strip (Stripe / Linear style)
+                        Rectangle().fill(NGTheme.hairline).frame(height: 0.5)
+                        HStack(spacing: 0) {
+                            kpiColumn(
+                                title: snap.probeMode == .stealth ? L("边缘延迟 (CF)", "Edge Latency") : L("ChatGPT 响应", "ChatGPT TTFB"),
+                                value: snap.chatgptTrace.ok ? ngFormatLatency(snap.chatgptTrace.ttfbSeconds) : L("超时", "Timeout"),
+                                detail: snap.chatgptTrace.ok ? String(format: "TLS %.2fs · %@", snap.chatgptTrace.tlsSeconds, snap.chatgptTrace.httpVersion) : L("建连失败", "Failed"),
+                                color: snap.chatgptTrace.ok ? ngLatencyColor(snap.chatgptTrace.ttfbSeconds) : RiskLevel.danger.color
+                            )
+                            vDivider
+                            kpiColumn(
+                                title: L("流式通道 WS", "Streaming WS"),
+                                value: snap.probeMode == .stealth && snap.wsProbe.httpCode == 0 ? L("静默跳过", "Stealth") : (snap.wsProbe.ok ? ngFormatLatency(snap.wsProbe.ttfbSeconds) : L("异常", "Error")),
+                                detail: snap.probeMode == .stealth && snap.wsProbe.httpCode == 0 ? L("全量检测可测", "On Full Check") : (snap.wsProbe.ok ? "HTTP \(snap.wsProbe.httpCode)" : "ws.chatgpt.com"),
+                                color: snap.probeMode == .stealth && snap.wsProbe.httpCode == 0 ? NGTheme.textSecondary : (snap.wsProbe.ok ? ngLatencyColor(snap.wsProbe.ttfbSeconds) : RiskLevel.danger.color)
+                            )
+                            vDivider
+                            kpiColumn(
+                                title: L("本地代理模式", "Local Proxy"),
+                                value: snap.proxy.modeLabel(lang),
+                                detail: snap.proxy.tunActive ? L("TUN 虚拟网卡接管", "TUN virtual NIC") : L("仅系统代理", "System proxy"),
+                                color: snap.proxy.tunActive ? NGTheme.textPrimary : (snap.proxy.httpEnabled ? RiskLevel.caution.color : RiskLevel.danger.color)
+                            )
+                            vDivider
+                            kpiColumn(
+                                title: L("OpenAI 官方", "OpenAI Status"),
+                                value: snap.openaiStatus.indicator == "stealth" ? L("静默跳过", "Stealth") : (snap.openaiStatus.ok ? (snap.openaiStatus.indicator == "none" ? L("运行正常", "Operational") : L("服务波动", "Degraded")) : L("未获取", "Unknown")),
+                                detail: snap.openaiStatus.description,
+                                color: snap.openaiStatus.indicator == "stealth" ? NGTheme.textSecondary : (snap.openaiStatus.ok ? (snap.openaiStatus.indicator == "none" ? RiskLevel.safe.color : RiskLevel.caution.color) : NGTheme.textMuted)
+                            )
+                        }
+                    }
+                    .background(NGTheme.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(NGTheme.hairline, lineWidth: 0.5)
+                    )
+
+                    // Deep Diagnostics & Consistency
+                    deepDiagnosticsCard(snap)
+
+                    // Latency Trend + Codex Control Row
+                    VStack(spacing: 0) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Text(L("延迟走势 (最近 \(monitor.history.count) 次)", "Latency Trend (\(monitor.history.count) Probes)"))
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .foregroundColor(NGTheme.textPrimary.opacity(0.85))
+                                Spacer()
+                                let validMs = monitor.history.filter { $0.ok }.map { $0.ttfbMs }
+                                if !validMs.isEmpty {
+                                    let avg = validMs.reduce(0, +) / Double(validMs.count)
+                                    let maxV = validMs.max() ?? 0
+                                    Text(String(format: L("均值 %.0f ms · 峰值 %.0f ms · %d 次 IP 变动", "Avg %.0f ms · Peak %.0f ms · %d swaps"), avg, maxV, snap.ipChangeCount))
+                                        .font(.system(size: 10.5, design: .monospaced))
+                                        .foregroundColor(NGTheme.textMuted)
+                                }
+                            }
+                            LatencySparkline(samples: monitor.history, accentColor: riskColor)
+                                .frame(height: 54)
+                        }
+                        .padding(16)
+
+                        Rectangle().fill(NGTheme.hairline).frame(height: 0.5)
+
+                        // Refined Codex Manual Safe Quit Strip (Calm, Non-Alarmist)
+                        HStack(spacing: 12) {
+                            let running = monitor.codexProcessCount > 0
+                            Image(systemName: running ? "terminal" : "checkmark.shield")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundColor(running ? RiskLevel.caution.color : RiskLevel.safe.color)
+                                .frame(width: 24)
+
+                            VStack(alignment: .leading, spacing: 2) {
                                 HStack(spacing: 6) {
-                                    Image(systemName: clash.connected ? "bolt.horizontal.circle.fill" : "exclamationmark.triangle.fill")
-                                        .font(.system(size: 11))
-                                        .foregroundColor(clash.connected ? .purple : RiskLevel.caution.color)
-                                    if clash.connected {
-                                        Text(L("Clash 当前节点：", "Clash Active Node: "))
+                                    Text(L("ChatGPT / Codex 进程", "ChatGPT / Codex Processes"))
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundColor(NGTheme.textPrimary)
+                                    softPill(
+                                        running ? L("运行中 · \(monitor.codexProcessCount)", "Active · \(monitor.codexProcessCount)") : L("已退出", "Exited"),
+                                        color: running ? RiskLevel.caution.color : RiskLevel.safe.color
+                                    )
+                                }
+                                Text(monitor.codexQuitFeedback ?? (running
+                                     ? L("仅支持手动点击：切节点前安全清理主程序与子进程（警报绝不自动强杀）", "Manual only: gracefully quit helpers before switching nodes (alerts never auto-kill)")
+                                     : L("后台已无残留进程，当前可安心切换节点", "Zero residual processes — safe to switch nodes")))
+                                    .font(.system(size: 11))
+                                    .foregroundColor(NGTheme.textMuted)
+                                    .lineLimit(1)
+                            }
+
+                            Spacer()
+
+                            Button {
+                                Task { await monitor.safeQuitCodex() }
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: monitor.isQuittingCodex ? "hourglass" : "power")
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                    Text(monitor.isQuittingCodex
+                                         ? L("退出中…", "Quitting…")
+                                         : L("一键安全退出", "Safe Quit"))
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                }
+                                .foregroundColor(running ? RiskLevel.danger.color : NGTheme.textSecondary)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background((running ? RiskLevel.danger.color : Color.white).opacity(running ? 0.14 : 0.07))
+                                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                        .strokeBorder((running ? RiskLevel.danger.color : Color.white).opacity(running ? 0.28 : 0.08), lineWidth: 0.5)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(monitor.isQuittingCodex)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                    }
+                    .background(NGTheme.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(NGTheme.hairline, lineWidth: 0.5)
+                    )
+
+                    // Risk Diagnostics (Clean Accent-Bar List)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(L("风险诊断明细", "Diagnostics"))
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundColor(NGTheme.textSecondary)
+
+                        VStack(spacing: 0) {
+                            ForEach(Array(snap.findings.enumerated()), id: \.element.id) { idx, item in
+                                HStack(alignment: .top, spacing: 12) {
+                                    RoundedRectangle(cornerRadius: 1.5)
+                                        .fill(item.level.color)
+                                        .frame(width: 2.5, height: 30)
+                                        .padding(.top, 2)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(item.title)
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .foregroundColor(NGTheme.textPrimary)
+                                        Text(item.detail)
                                             .font(.system(size: 11))
-                                            .foregroundColor(.white.opacity(0.6))
-                                        Text(clash.shortNodeDisplay)
-                                            .font(.system(size: 11, weight: .bold, design: .monospaced))
-                                            .foregroundColor(.white)
-                                            .lineLimit(1)
-                                        if !clash.nodeType.isEmpty {
-                                            tagPill(clash.nodeType, color: .indigo)
-                                        }
-                                        tagPill(clash.modeBadge, color: .purple)
-                                    } else {
-                                        Text("Clash: \(clash.errorMessage ?? L("未连接", "Disconnected"))")
-                                            .font(.system(size: 11))
-                                            .foregroundColor(RiskLevel.caution.color)
+                                            .foregroundColor(NGTheme.textSecondary)
                                     }
                                     Spacer()
                                 }
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 5)
-                                .background(Color.purple.opacity(clash.connected ? 0.14 : 0.06))
-                                .clipShape(RoundedRectangle(cornerRadius: 7))
-                            }
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 10)
 
-                            Divider().background(Color.white.opacity(0.08))
-
-                            HStack(spacing: 16) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(snap.probeMode == .stealth
-                                         ? L("隐蔽静默模式状态", "Stealth Mode Status")
-                                         : L("普通流量出口 (Cloudflare)", "General Exit (Cloudflare)"))
-                                        .font(.system(size: 10))
-                                        .foregroundColor(.white.opacity(0.5))
-                                    Text(snap.probeMode == .stealth
-                                         ? L("定时巡检零 OpenAI 触达（点右上角可全量检测）", "Zero OpenAI hits on background checks (click Full Check to probe)")
-                                         : (snap.generalTrace.ok ? "\(snap.generalTrace.ip) (\(snap.generalTrace.loc))" : L("检测失败", "Probe failed")))
-                                        .font(.system(size: 11, weight: .medium, design: .monospaced))
-                                        .foregroundColor(snap.probeMode == .stealth ? .cyan.opacity(0.9) : .white.opacity(0.88))
-                                }
-                                Spacer()
-                                VStack(alignment: .trailing, spacing: 2) {
-                                    Text(L("已锁定安全基准 IP", "Pinned Safe Baseline"))
-                                        .font(.system(size: 10))
-                                        .foregroundColor(.white.opacity(0.5))
-                                    Text(monitor.baselineIP.isEmpty ? L("未设置", "Not set") : "\(monitor.baselineIP) (\(monitor.baselineLoc))")
-                                        .font(.system(size: 12, weight: .medium, design: .monospaced))
-                                        .foregroundColor(snap.ipChangedFromBaseline ? RiskLevel.danger.color : RiskLevel.safe.color)
+                                if idx < snap.findings.count - 1 {
+                                    Rectangle().fill(NGTheme.hairline).frame(height: 0.5).padding(.leading, 28)
                                 }
                             }
                         }
-                        .padding(14)
-                        .frame(maxWidth: .infinity)
-                        .background(Color.white.opacity(0.05))
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                    }
-
-                    // 4 Metrics Row
-                    HStack(spacing: 10) {
-                        statCard(
-                            title: snap.probeMode == .stealth ? L("外网响应 (CF)", "Edge Latency (CF)") : L("ChatGPT 响应", "ChatGPT Latency"),
-                            value: snap.chatgptTrace.ok ? ngFormatLatency(snap.chatgptTrace.ttfbSeconds) : L("超时", "Timeout"),
-                            detail: snap.chatgptTrace.ok ? String(format: "TLS %.2fs · %@", snap.chatgptTrace.tlsSeconds, snap.chatgptTrace.httpVersion) : L("无法建连", "Connection failed"),
-                            color: snap.chatgptTrace.ok ? ngLatencyColor(snap.chatgptTrace.ttfbSeconds) : RiskLevel.danger.color
-                        )
-                        statCard(
-                            title: L("流式通道 WS", "Streaming WS"),
-                            value: snap.probeMode == .stealth && snap.wsProbe.httpCode == 0 ? L("静默跳过", "Stealth") : (snap.wsProbe.ok ? ngFormatLatency(snap.wsProbe.ttfbSeconds) : L("异常", "Error")),
-                            detail: snap.probeMode == .stealth && snap.wsProbe.httpCode == 0 ? L("手动全量检测时测试", "Probed on Full Check") : (snap.wsProbe.ok ? String(format: "TLS %.2fs · HTTP %d", snap.wsProbe.tlsSeconds, snap.wsProbe.httpCode) : "ws.chatgpt.com"),
-                            color: snap.probeMode == .stealth && snap.wsProbe.httpCode == 0 ? .cyan : (snap.wsProbe.ok ? ngLatencyColor(snap.wsProbe.ttfbSeconds) : RiskLevel.danger.color)
-                        )
-                        statCard(
-                            title: L("本地代理模式", "Local Proxy"),
-                            value: snap.proxy.modeLabel(lang),
-                            detail: snap.proxy.tunActive ? L("TUN 虚拟网卡已接管", "TUN virtual NIC active") : L("仅系统代理 / 直连", "System proxy / Direct"),
-                            color: snap.proxy.tunActive ? RiskLevel.safe.color : (snap.proxy.httpEnabled ? RiskLevel.caution.color : RiskLevel.danger.color)
-                        )
-                        statCard(
-                            title: L("OpenAI 官方服务", "OpenAI Status"),
-                            value: snap.openaiStatus.indicator == "stealth" ? L("静默跳过", "Stealth") : (snap.openaiStatus.ok ? (snap.openaiStatus.indicator == "none" ? L("运行正常", "Operational") : L("服务波动", "Degraded")) : L("未获取", "Unknown")),
-                            detail: snap.openaiStatus.description,
-                            color: snap.openaiStatus.indicator == "stealth" ? .cyan : (snap.openaiStatus.ok ? (snap.openaiStatus.indicator == "none" ? RiskLevel.safe.color : RiskLevel.caution.color) : .gray)
+                        .background(NGTheme.surface)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder(NGTheme.hairline, lineWidth: 0.5)
                         )
                     }
-
-                    // NEW: Deep Network Health & Consistency Card
-                    deepDiagnosticsCard(snap)
-
-                    // Codex Safe Quit Control Strip (STRICTLY MANUAL)
-                    HStack(spacing: 12) {
-                        let running = monitor.codexProcessCount > 0
-                        ZStack {
-                            Circle()
-                                .fill((running ? RiskLevel.caution.color : RiskLevel.safe.color).opacity(0.18))
-                                .frame(width: 34, height: 34)
-                            Image(systemName: running ? "terminal.fill" : "checkmark.shield.fill")
-                                .font(.system(size: 15))
-                                .foregroundColor(running ? RiskLevel.caution.color : RiskLevel.safe.color)
-                        }
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 6) {
-                                Text(L("ChatGPT / Codex 进程状态", "ChatGPT / Codex Processes"))
-                                    .font(.system(size: 12, weight: .bold))
-                                    .foregroundColor(.white)
-                                tagPill(
-                                    running
-                                        ? L("运行中 · \(monitor.codexProcessCount) 个进程", "Running · \(monitor.codexProcessCount) proc")
-                                        : L("已安全退出 · 0 进程", "Exited · 0 proc"),
-                                    color: running ? RiskLevel.caution.color : RiskLevel.safe.color
-                                )
-                            }
-                            Text(monitor.codexQuitFeedback ?? (running
-                                 ? L("仅支持手动点击退出：切节点或关代理前可一键安全清理（警报绝不自动强杀）", "Manual only: safely quit helpers before switching nodes (alerts never auto-kill)")
-                                 : L("后台已无任何 ChatGPT / Codex 进程，当前可放心切换或关闭代理", "Zero ChatGPT / Codex processes running — safe to switch proxy nodes")))
-                                .font(.system(size: 11))
-                                .foregroundColor(.white.opacity(0.65))
-                                .lineLimit(1)
-                        }
-
-                        Spacer()
-
-                        Button {
-                            Task { await monitor.safeQuitCodex() }
-                        } label: {
-                            HStack(spacing: 5) {
-                                Image(systemName: monitor.isQuittingCodex ? "hourglass" : "power")
-                                Text(monitor.isQuittingCodex
-                                     ? L("正在安全退出...", "Quitting...")
-                                     : L("一键安全完全退出 Codex", "Safe Quit Codex"))
-                            }
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 13)
-                            .padding(.vertical, 7)
-                            .background(running ? RiskLevel.danger.color.opacity(0.85) : Color.white.opacity(0.14))
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(monitor.isQuittingCodex)
-                    }
-                    .padding(12)
-                    .background(Color.white.opacity(0.05))
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-
-                    // Latency Trend
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Text(L("延迟趋势 (最近 \(monitor.history.count) 次)", "Latency Trend (Last \(monitor.history.count) Probes)"))
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(.white.opacity(0.8))
-                            Spacer()
-                            let validMs = monitor.history.filter { $0.ok }.map { $0.ttfbMs }
-                            if !validMs.isEmpty {
-                                let avg = validMs.reduce(0, +) / Double(validMs.count)
-                                let maxV = validMs.max() ?? 0
-                                Text(String(format: L("均值 %.0f ms · 峰值 %.0f ms · 会话 IP 变动 %d 次", "Avg %.0f ms · Peak %.0f ms · %d IP swaps"), avg, maxV, snap.ipChangeCount))
-                                    .font(.system(size: 11, design: .monospaced))
-                                    .foregroundColor(.white.opacity(0.65))
-                            }
-                        }
-                        LatencySparkline(samples: monitor.history, accentColor: riskColor)
-                            .frame(height: 64)
-                    }
-                    .padding(14)
-                    .background(Color.white.opacity(0.05))
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-
-                    // Full Risk Diagnostics
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(L("风险诊断明细", "Diagnostic Breakdown"))
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(.white.opacity(0.8))
-
-                        ForEach(snap.findings) { item in
-                            HStack(alignment: .top, spacing: 10) {
-                                tagPill(item.level.label(lang), color: item.level.color)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(item.title)
-                                        .font(.system(size: 12, weight: .semibold))
-                                        .foregroundColor(.white)
-                                    Text(item.detail)
-                                        .font(.system(size: 11))
-                                        .foregroundColor(.white.opacity(0.65))
-                                }
-                                Spacer()
-                            }
-                            .padding(10)
-                            .background(Color.white.opacity(0.04))
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                        }
-                    }
-                    .padding(14)
-                    .background(Color.white.opacity(0.05))
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
                 } else {
                     VStack(spacing: 10) {
                         ProgressView()
-                        Text(L("正在进行首次全链路网络探测...", "Running initial network diagnostics..."))
-                            .foregroundColor(.white.opacity(0.7))
+                        Text(L("正在进行首次网络探测…", "Running initial network diagnostics…"))
+                            .font(.system(size: 12))
+                            .foregroundColor(NGTheme.textSecondary)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 300)
+                    .frame(maxWidth: .infinity, minHeight: 340)
                 }
             }
-            .padding(18)
+            .padding(22)
         }
     }
 
-    // MARK: - Deep Diagnostics Card (Timing Breakdown + Timezone/DNS Consistency)
+    // MARK: - Deep Diagnostics Card
 
     private func deepDiagnosticsCard(_ snap: NetworkSnapshot) -> some View {
         let trace = snap.chatgptTrace
@@ -390,63 +489,58 @@ struct ConsoleView: View {
         let waitMs = trace.serverWaitMs
         let total = max(dnsMs + tcpMs + tlsMs + waitMs, 1.0)
 
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(L("深度网络体检 · 耗时拆解与环境一致性", "Deep Diagnostics · Timing Breakdown & Consistency"))
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.85))
+                Text(L("深度体检 · 耗时拆解与环境一致性", "Deep Diagnostics · Timing & Consistency"))
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundColor(NGTheme.textPrimary.opacity(0.88))
                 Spacer()
                 if trace.ok {
                     Text(String(format: "TTFB %.0f ms", trace.ttfbSeconds * 1000))
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
                         .foregroundColor(ngLatencyColor(trace.ttfbSeconds))
                 }
             }
 
             if trace.ok {
-                // Visual Segmented Timing Bar
                 GeometryReader { geo in
                     HStack(spacing: 2) {
-                        RoundedRectangle(cornerRadius: 3)
-                            .fill(Color.cyan)
+                        RoundedRectangle(cornerRadius: 2.5)
+                            .fill(NGTheme.accent)
                             .frame(width: max(4, geo.size.width * CGFloat(dnsMs / total)))
-                        RoundedRectangle(cornerRadius: 3)
-                            .fill(Color.blue)
+                        RoundedRectangle(cornerRadius: 2.5)
+                            .fill(Color(red: 0.38, green: 0.65, blue: 0.98))
                             .frame(width: max(4, geo.size.width * CGFloat(tcpMs / total)))
-                        RoundedRectangle(cornerRadius: 3)
-                            .fill(Color.purple)
+                        RoundedRectangle(cornerRadius: 2.5)
+                            .fill(NGTheme.indigo)
                             .frame(width: max(4, geo.size.width * CGFloat(tlsMs / total)))
-                        RoundedRectangle(cornerRadius: 3)
-                            .fill(Color.green)
+                        RoundedRectangle(cornerRadius: 2.5)
+                            .fill(RiskLevel.safe.color)
                             .frame(width: max(4, geo.size.width * CGFloat(waitMs / total)))
                     }
                 }
-                .frame(height: 8)
+                .frame(height: 5)
 
-                HStack(spacing: 14) {
-                    timingLegend(color: .cyan, label: "DNS", ms: dnsMs)
-                    timingLegend(color: .blue, label: "TCP", ms: tcpMs)
-                    timingLegend(color: .purple, label: "TLS", ms: tlsMs)
-                    timingLegend(color: .green, label: L("首包等待", "Server Wait"), ms: waitMs)
+                HStack(spacing: 16) {
+                    timingLegend(color: NGTheme.accent, label: "DNS", ms: dnsMs)
+                    timingLegend(color: Color(red: 0.38, green: 0.65, blue: 0.98), label: "TCP", ms: tcpMs)
+                    timingLegend(color: NGTheme.indigo, label: "TLS", ms: tlsMs)
+                    timingLegend(color: RiskLevel.safe.color, label: L("首包等待", "Wait"), ms: waitMs)
                     Spacer()
                 }
             }
 
-            Divider().background(Color.white.opacity(0.08))
+            Rectangle().fill(NGTheme.hairline).frame(height: 0.5)
 
-            // Consistency Row: Timezone + System DNS
-            HStack(spacing: 12) {
+            HStack(spacing: 16) {
                 VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 5) {
-                        Image(systemName: "clock.badge.checkmark")
-                            .font(.system(size: 11))
-                            .foregroundColor(cons.isTimezoneMatched ? RiskLevel.safe.color : RiskLevel.caution.color)
-                        Text(L("出口时区一致性", "Timezone Consistency"))
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundColor(.white.opacity(0.6))
+                    HStack(spacing: 6) {
+                        Text(L("出口时区一致性", "Timezone Match"))
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundColor(NGTheme.textMuted)
                         if let diff = cons.timezoneOffsetDiffHours {
                             let absH = abs(diff)
-                            tagPill(
+                            softPill(
                                 absH <= 1.0 ? L("一致", "Match") : String(format: L("时差 %.0fh", "Δ %.0fh"), absH),
                                 color: absH <= 1.0 ? RiskLevel.safe.color : RiskLevel.caution.color
                             )
@@ -454,106 +548,108 @@ struct ConsoleView: View {
                     }
                     Text("\(cons.localTimezone)  ↔  \(cons.exitTimezone.isEmpty ? "--" : cons.exitTimezone)")
                         .font(.system(size: 11, design: .monospaced))
-                        .foregroundColor(.white.opacity(0.85))
+                        .foregroundColor(NGTheme.textPrimary.opacity(0.85))
                         .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                Divider().frame(height: 28).background(Color.white.opacity(0.1))
+                vDivider.frame(height: 28)
 
                 VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 5) {
-                        let dnsRisk = cons.dnsHealth.hasDomesticDNS && !snap.proxy.tunActive
-                        Image(systemName: "network.badge.shield.half.filled")
-                            .font(.system(size: 11))
-                            .foregroundColor(dnsRisk ? RiskLevel.caution.color : RiskLevel.safe.color)
-                        Text(L("系统 DNS 状态", "System DNS Health"))
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundColor(.white.opacity(0.6))
+                    HStack(spacing: 6) {
+                        Text(L("系统 DNS 状态", "System DNS"))
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundColor(NGTheme.textMuted)
                         if cons.dnsHealth.isFakeIP {
-                            tagPill("Fake-IP", color: RiskLevel.safe.color)
+                            softPill("Fake-IP", color: RiskLevel.safe.color)
                         }
                     }
                     Text(cons.dnsHealth.statusLabel(lang, tunActive: snap.proxy.tunActive))
                         .font(.system(size: 11, design: .monospaced))
-                        .foregroundColor(.white.opacity(0.85))
+                        .foregroundColor(NGTheme.textPrimary.opacity(0.85))
                         .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(14)
-        .background(Color.white.opacity(0.05))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .padding(16)
+        .background(NGTheme.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(NGTheme.hairline, lineWidth: 0.5)
+        )
     }
 
     private func timingLegend(color: Color, label: String, ms: Double) -> some View {
-        HStack(spacing: 4) {
-            Circle().fill(color).frame(width: 6, height: 6)
+        HStack(spacing: 5) {
+            Circle().fill(color).frame(width: 5, height: 5)
             Text(String(format: "%@ %.0fms", label, ms))
-                .font(.system(size: 10, design: .monospaced))
-                .foregroundColor(.white.opacity(0.75))
+                .font(.system(size: 10.5, design: .monospaced))
+                .foregroundColor(NGTheme.textSecondary)
         }
     }
 
-    // MARK: - Tab 1: Proxy Traffic Audit (v1.3)
+    // MARK: - Tab 1: Proxy Traffic Audit (Clean Linear Table)
 
     private var trafficTab: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 16) {
                 if let ts = monitor.trafficSnapshot {
                     let isClash = (ts.engineMode == .clashProxyOnly)
 
-                    // Top 3 Summary Cards
-                    HStack(spacing: 12) {
-                        statCard(
-                            title: isClash
-                                ? L("本次会话梯子总消耗", "Session Proxy Traffic")
-                                : L("本次会话系统增量", "Session System Delta"),
+                    // Unified 3-KPI Strip
+                    HStack(spacing: 0) {
+                        kpiColumn(
+                            title: isClash ? L("本会话梯子消耗", "Session Proxy") : L("本会话系统增量", "Session System"),
                             value: ngFormatBytes(ts.sessionProxyTotalBytes),
                             detail: "↓ \(ngFormatBytes(ts.sessionProxyDownloadBytes)) · ↑ \(ngFormatBytes(ts.sessionProxyUploadBytes))",
-                            color: isClash ? RiskLevel.safe.color : .cyan
+                            color: isClash ? RiskLevel.safe.color : NGTheme.accent
                         )
-                        statCard(
-                            title: L("当前实时速率", "Live Throughput"),
+                        vDivider
+                        kpiColumn(
+                            title: L("当前实时速率", "Live Speed"),
                             value: "↓ \(ngFormatRate(ts.downloadRateBps))",
-                            detail: "↑ \(ngFormatRate(ts.uploadRateBps)) · \(ts.activeProxyConnections) \(L("活跃连接", "active"))",
-                            color: .cyan
+                            detail: "↑ \(ngFormatRate(ts.uploadRateBps)) · \(ts.activeProxyConnections) \(L("活跃", "active"))",
+                            color: NGTheme.accent
                         )
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(L("流量审计引擎", "Audit Engine"))
+                        vDivider
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(L("审计引擎", "Engine"))
                                 .font(.system(size: 10, weight: .medium))
-                                .foregroundColor(.white.opacity(0.55))
-                            HStack(spacing: 6) {
-                                Text(ts.engineMode.label(lang))
-                                    .font(.system(size: 13, weight: .bold))
-                                    .foregroundColor(isClash ? RiskLevel.safe.color : RiskLevel.caution.color)
-                                    .lineLimit(1)
-                                Spacer()
-                            }
+                                .foregroundColor(NGTheme.textMuted)
+                            Text(ts.engineMode.label(lang))
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundColor(isClash ? RiskLevel.safe.color : RiskLevel.caution.color)
+                                .lineLimit(1)
                             if isClash {
-                                Text(L("已剔除 DIRECT 直连：\(ngFormatBytes(ts.sessionDirectBytes))", "Excluded DIRECT: \(ngFormatBytes(ts.sessionDirectBytes))"))
+                                Text(L("已剔除 DIRECT：\(ngFormatBytes(ts.sessionDirectBytes))", "DIRECT excluded: \(ngFormatBytes(ts.sessionDirectBytes))"))
                                     .font(.system(size: 10, design: .monospaced))
-                                    .foregroundColor(.white.opacity(0.6))
+                                    .foregroundColor(NGTheme.textMuted)
                                     .lineLimit(1)
                             } else {
                                 Button {
                                     monitor.consoleSelectedTab = 3
                                 } label: {
-                                    Text(L("开启 Clash 精算 →", "Enable Clash Precision →"))
-                                        .font(.system(size: 10, weight: .semibold))
-                                        .foregroundColor(.purple)
+                                    Text(L("配置 Clash 精算 →", "Enable Clash →"))
+                                        .font(.system(size: 10.5, weight: .medium))
+                                        .foregroundColor(NGTheme.purple)
                                 }
                                 .buttonStyle(.plain)
                             }
                         }
-                        .padding(12)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.white.opacity(0.05))
-                        .clipShape(RoundedRectangle(cornerRadius: 11))
                     }
+                    .background(NGTheme.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(NGTheme.hairline, lineWidth: 0.5)
+                    )
 
-                    // Mode Notice or Copied Rule Toast + Controls
+                    // Action & Status Bar
                     HStack(spacing: 10) {
                         if let fb = monitor.trafficCopiedFeedback {
                             HStack(spacing: 5) {
@@ -561,84 +657,56 @@ struct ConsoleView: View {
                                     .font(.system(size: 11))
                                     .foregroundColor(RiskLevel.safe.color)
                                 Text(fb)
-                                    .font(.system(size: 11, weight: .medium, design: .monospaced))
-                                    .foregroundColor(.white.opacity(0.92))
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .foregroundColor(NGTheme.textPrimary)
                                     .lineLimit(1)
                             }
                             .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(RiskLevel.safe.color.opacity(0.16))
-                            .clipShape(RoundedRectangle(cornerRadius: 7))
-                        } else if let note = ts.note {
-                            HStack(spacing: 5) {
-                                Image(systemName: "info.circle.fill")
-                                    .font(.system(size: 11))
-                                    .foregroundColor(RiskLevel.caution.color)
-                                Text(note)
-                                    .font(.system(size: 11))
-                                    .foregroundColor(.white.opacity(0.7))
-                                    .lineLimit(2)
-                            }
+                            .padding(.vertical, 4)
+                            .background(RiskLevel.safe.color.opacity(0.14))
+                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                         } else {
-                            HStack(spacing: 5) {
-                                Image(systemName: "checkmark.shield.fill")
-                                    .font(.system(size: 11))
-                                    .foregroundColor(RiskLevel.safe.color)
-                                Text(L("仅统计经过代理节点的流量，点击应用可展开具体域名并一键复制 DIRECT 排除规则。", "Counting proxy-node bytes only. Expand an app to inspect domains or copy a DIRECT rule."))
-                                    .font(.system(size: 11))
-                                    .foregroundColor(.white.opacity(0.65))
-                                    .lineLimit(1)
-                            }
+                            Text(ts.note ?? L("仅统计经过代理节点的流量，可展开域名并一键复制 DIRECT 规则止损。", "Counting proxy-node bytes only. Expand hosts or copy a DIRECT rule."))
+                                .font(.system(size: 11))
+                                .foregroundColor(NGTheme.textMuted)
+                                .lineLimit(2)
                         }
 
                         Spacer()
 
-                        Button {
+                        subtleActionBtn(icon: "arrow.clockwise", title: L("刷新", "Refresh"), disabled: monitor.isSamplingTraffic) {
                             Task { await monitor.sampleTrafficNow() }
-                        } label: {
-                            Label(L("刷新", "Refresh"), systemImage: "arrow.clockwise")
-                                .font(.system(size: 11, weight: .semibold))
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .disabled(monitor.isSamplingTraffic)
-
-                        Button {
+                        subtleActionBtn(icon: "trash", title: L("重置", "Reset")) {
                             monitor.resetTrafficSession()
-                        } label: {
-                            Label(L("重置统计", "Reset"), systemImage: "trash")
-                                .font(.system(size: 11, weight: .semibold))
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
                     }
 
-                    // Per-App Traffic Leaderboard
-                    VStack(alignment: .leading, spacing: 8) {
+                    // Leaderboard Surface
+                    VStack(alignment: .leading, spacing: 0) {
                         HStack {
                             Text(isClash
-                                 ? L("应用梯子流量消耗排行 (Top \(ts.apps.count))", "Top Proxy Consumers (\(ts.apps.count) Apps)")
-                                 : L("应用系统流量增量排行 (Top \(ts.apps.count))", "Top System Traffic Deltas (\(ts.apps.count) Apps)"))
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(.white.opacity(0.82))
+                                 ? L("应用梯子耗流排行 (\(ts.apps.count))", "Top Proxy Consumers (\(ts.apps.count))")
+                                 : L("应用系统增量排行 (\(ts.apps.count))", "Top System Deltas (\(ts.apps.count))"))
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundColor(NGTheme.textSecondary)
                             Spacer()
                             if monitor.trafficAlertThresholdMB > 0 {
-                                Text(L("单应用超额提醒阈值：\(monitor.trafficAlertThresholdMB) MB", "Alert threshold: \(monitor.trafficAlertThresholdMB) MB/app"))
+                                Text(L("超额提醒：\(monitor.trafficAlertThresholdMB) MB", "Alert: \(monitor.trafficAlertThresholdMB) MB"))
                                     .font(.system(size: 10, design: .monospaced))
-                                    .foregroundColor(.white.opacity(0.5))
+                                    .foregroundColor(NGTheme.textMuted)
                             }
                         }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 11)
+
+                        Rectangle().fill(NGTheme.hairline).frame(height: 0.5)
 
                         if ts.apps.isEmpty {
-                            VStack(spacing: 8) {
-                                Image(systemName: "waveform.path.ecg")
-                                    .font(.system(size: 24))
-                                    .foregroundColor(.white.opacity(0.35))
-                                Text(L("暂无应用流量记录，请稍候片刻或点击右上角刷新", "No active traffic deltas yet — wait a moment or click Refresh"))
-                                    .font(.system(size: 12))
-                                    .foregroundColor(.white.opacity(0.55))
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 160)
+                            Text(L("暂无应用流量增量，请稍候片刻或点击刷新", "No active traffic deltas yet — click Refresh"))
+                                .font(.system(size: 12))
+                                .foregroundColor(NGTheme.textMuted)
+                                .frame(maxWidth: .infinity, minHeight: 150)
                         } else {
                             let maxBytes = max(Double(ts.apps.first?.totalBytes ?? 1), 1.0)
                             let thresholdBytes = Int64(monitor.trafficAlertThresholdMB) * 1024 * 1024
@@ -648,55 +716,54 @@ struct ConsoleView: View {
                                 let isExpandedRow = (monitor.expandedTrafficAppID == app.id)
                                 let ratio = min(1.0, Double(app.totalBytes) / maxBytes)
 
-                                VStack(alignment: .leading, spacing: 6) {
+                                VStack(alignment: .leading, spacing: 8) {
                                     HStack(spacing: 10) {
-                                        Text("#\(idx + 1)")
-                                            .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                            .foregroundColor(idx < 3 ? RiskLevel.caution.color : .white.opacity(0.45))
-                                            .frame(width: 24, alignment: .leading)
+                                        Text(String(format: "%02d", idx + 1))
+                                            .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                                            .foregroundColor(NGTheme.textMuted)
+                                            .frame(width: 22, alignment: .leading)
 
-                                        VStack(alignment: .leading, spacing: 3) {
+                                        VStack(alignment: .leading, spacing: 5) {
                                             HStack(spacing: 6) {
                                                 Text(app.processName)
-                                                    .font(.system(size: 12, weight: .bold))
-                                                    .foregroundColor(overLimit ? RiskLevel.danger.color : .white)
+                                                    .font(.system(size: 12, weight: .semibold))
+                                                    .foregroundColor(overLimit ? RiskLevel.danger.color : NGTheme.textPrimary)
                                                     .lineLimit(1)
                                                 if overLimit {
-                                                    tagPill(L("超额", "High"), color: RiskLevel.danger.color)
+                                                    softPill(L("超额", "High"), color: RiskLevel.danger.color)
                                                 }
                                                 if app.activeConnections > 0 {
                                                     Text("\(app.activeConnections) \(L("连接", "conn"))")
-                                                        .font(.system(size: 9, design: .monospaced))
-                                                        .foregroundColor(.white.opacity(0.48))
+                                                        .font(.system(size: 9.5, design: .monospaced))
+                                                        .foregroundColor(NGTheme.textMuted)
                                                 }
                                                 if !app.topRule.isEmpty {
                                                     Text(app.topRule)
-                                                        .font(.system(size: 9, design: .monospaced))
-                                                        .foregroundColor(.purple.opacity(0.85))
+                                                        .font(.system(size: 9.5, design: .monospaced))
+                                                        .foregroundColor(NGTheme.purple.opacity(0.85))
                                                         .lineLimit(1)
                                                 }
                                             }
                                             GeometryReader { g in
                                                 ZStack(alignment: .leading) {
-                                                    RoundedRectangle(cornerRadius: 2.5)
-                                                        .fill(Color.white.opacity(0.08))
-                                                    RoundedRectangle(cornerRadius: 2.5)
-                                                        .fill(overLimit ? RiskLevel.danger.color : (isClash ? RiskLevel.safe.color : Color.cyan))
+                                                    Capsule().fill(Color.white.opacity(0.06))
+                                                    Capsule()
+                                                        .fill(overLimit ? RiskLevel.danger.color : (isClash ? RiskLevel.safe.color : NGTheme.accent))
                                                         .frame(width: max(4, g.size.width * CGFloat(ratio)))
                                                 }
                                             }
-                                            .frame(height: 5)
+                                            .frame(height: 3.5)
                                         }
 
                                         Spacer(minLength: 6)
 
                                         VStack(alignment: .trailing, spacing: 1) {
                                             Text(ngFormatBytes(app.totalBytes))
-                                                .font(.system(size: 12, weight: .bold, design: .monospaced))
-                                                .foregroundColor(overLimit ? RiskLevel.danger.color : .white)
+                                                .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                                                .foregroundColor(overLimit ? RiskLevel.danger.color : NGTheme.textPrimary)
                                             Text(app.totalRateBps > 0 ? "↓\(ngFormatRate(app.downloadRateBps))" : "↑\(ngFormatBytes(app.uploadBytes))")
-                                                .font(.system(size: 9, design: .monospaced))
-                                                .foregroundColor(.cyan.opacity(0.8))
+                                                .font(.system(size: 9.5, design: .monospaced))
+                                                .foregroundColor(NGTheme.textMuted)
                                         }
                                         .frame(width: 82, alignment: .trailing)
 
@@ -705,15 +772,16 @@ struct ConsoleView: View {
                                                 monitor.expandedTrafficAppID = isExpandedRow ? nil : app.id
                                             } label: {
                                                 HStack(spacing: 3) {
-                                                    Text(L("域名(\(app.topDomains.count))", "Hosts(\(app.topDomains.count))"))
+                                                    Text(L("域名 \(app.topDomains.count)", "\(app.topDomains.count) hosts"))
                                                     Image(systemName: isExpandedRow ? "chevron.up" : "chevron.down")
+                                                        .font(.system(size: 8.5))
                                                 }
                                                 .font(.system(size: 10, weight: .medium))
-                                                .foregroundColor(.white.opacity(0.8))
+                                                .foregroundColor(NGTheme.textSecondary)
                                                 .padding(.horizontal, 7)
                                                 .padding(.vertical, 4)
-                                                .background(Color.white.opacity(0.09))
-                                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                                                .background(Color.white.opacity(0.06))
+                                                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                                             }
                                             .buttonStyle(.plain)
                                         }
@@ -721,84 +789,87 @@ struct ConsoleView: View {
                                         Button {
                                             monitor.copyDirectProcessRule(app.processName)
                                         } label: {
-                                            HStack(spacing: 3) {
-                                                Image(systemName: "doc.on.doc")
-                                                Text(L("直连规则", "DIRECT"))
-                                            }
-                                            .font(.system(size: 10, weight: .semibold))
-                                            .foregroundColor(.cyan)
-                                            .padding(.horizontal, 7)
-                                            .padding(.vertical, 4)
-                                            .background(Color.cyan.opacity(0.14))
-                                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                                            Text(L("直连规则", "DIRECT"))
+                                                .font(.system(size: 10, weight: .medium))
+                                                .foregroundColor(NGTheme.accent)
+                                                .padding(.horizontal, 8)
+                                                .padding(.vertical, 4)
+                                                .background(NGTheme.accent.opacity(0.11))
+                                                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                                         }
                                         .buttonStyle(.plain)
-                                        .help(L("复制 Clash PROCESS-NAME DIRECT 规则到剪贴板", "Copy Clash PROCESS-NAME DIRECT rule"))
+                                        .help(L("复制 Clash PROCESS-NAME DIRECT 规则", "Copy Clash PROCESS-NAME DIRECT rule"))
                                     }
 
-                                    // Expanded Domain Breakdown (Clash Mode)
                                     if isExpandedRow && !app.topDomains.isEmpty {
-                                        VStack(alignment: .leading, spacing: 4) {
+                                        VStack(spacing: 4) {
                                             ForEach(app.topDomains) { dom in
                                                 HStack(spacing: 8) {
                                                     Text(dom.host)
                                                         .font(.system(size: 11, design: .monospaced))
-                                                        .foregroundColor(.white.opacity(0.88))
+                                                        .foregroundColor(NGTheme.textPrimary.opacity(0.88))
                                                         .lineLimit(1)
                                                     if !dom.lastRule.isEmpty {
-                                                        tagPill(dom.lastRule, color: .purple)
+                                                        softPill(dom.lastRule, color: NGTheme.purple)
                                                     }
                                                     if !dom.lastChain.isEmpty {
                                                         Text(dom.lastChain)
-                                                            .font(.system(size: 9, design: .monospaced))
-                                                            .foregroundColor(.white.opacity(0.5))
+                                                            .font(.system(size: 9.5, design: .monospaced))
+                                                            .foregroundColor(NGTheme.textMuted)
                                                             .lineLimit(1)
                                                     }
                                                     Spacer()
                                                     Text(ngFormatBytes(dom.totalBytes))
-                                                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                                                        .foregroundColor(.white.opacity(0.8))
+                                                        .font(.system(size: 10.5, design: .monospaced))
+                                                        .foregroundColor(NGTheme.textSecondary)
                                                     Button {
                                                         monitor.copyDirectDomainRule(dom.host)
                                                     } label: {
-                                                        Text(L("复制域名直连", "Copy Host"))
-                                                            .font(.system(size: 9, weight: .semibold))
-                                                            .foregroundColor(.cyan)
+                                                        Text(L("复制直连", "Copy"))
+                                                            .font(.system(size: 9.5, weight: .medium))
+                                                            .foregroundColor(NGTheme.accent)
                                                             .padding(.horizontal, 6)
                                                             .padding(.vertical, 2)
-                                                            .background(Color.cyan.opacity(0.14))
-                                                            .clipShape(RoundedRectangle(cornerRadius: 5))
+                                                            .background(NGTheme.accent.opacity(0.10))
+                                                            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                                                     }
                                                     .buttonStyle(.plain)
                                                 }
-                                                .padding(.horizontal, 8)
-                                                .padding(.vertical, 4)
-                                                .background(Color.black.opacity(0.22))
-                                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                                                .padding(.horizontal, 10)
+                                                .padding(.vertical, 5)
+                                                .background(Color.black.opacity(0.24))
+                                                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                                             }
                                         }
-                                        .padding(.leading, 30)
+                                        .padding(.leading, 32)
                                     }
                                 }
-                                .padding(10)
-                                .background(Color.white.opacity(0.04))
-                                .clipShape(RoundedRectangle(cornerRadius: 9))
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 11)
+
+                                if idx < ts.apps.count - 1 {
+                                    Rectangle().fill(NGTheme.hairline).frame(height: 0.5).padding(.leading, 48)
+                                }
                             }
                         }
                     }
-                    .padding(14)
-                    .background(Color.white.opacity(0.05))
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .background(NGTheme.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(NGTheme.hairline, lineWidth: 0.5)
+                    )
                 } else {
                     VStack(spacing: 10) {
                         ProgressView()
-                        Text(L("正在初始化流量审计引擎...", "Initializing traffic audit engine..."))
-                            .foregroundColor(.white.opacity(0.7))
+                        Text(L("正在初始化流量审计…", "Initializing traffic audit…"))
+                            .font(.system(size: 12))
+                            .foregroundColor(NGTheme.textSecondary)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 300)
+                    .frame(maxWidth: .infinity, minHeight: 340)
                 }
             }
-            .padding(18)
+            .padding(22)
         }
     }
 
@@ -807,101 +878,103 @@ struct ConsoleView: View {
     private var logsTab: some View {
         VStack(spacing: 0) {
             HStack {
-                Text(L("实时探测记录 (保留最近 60 条)", "Live Probe Logs (Latest 60 Entries)"))
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.75))
+                Text(L("探测记录", "Probe Logs"))
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(NGTheme.textPrimary)
+                Text(L("保留最近 60 条", "Latest 60"))
+                    .font(.system(size: 11))
+                    .foregroundColor(NGTheme.textMuted)
                 Spacer()
-                Button(L("清空记录", "Clear Logs")) {
+                subtleActionBtn(icon: "trash", title: L("清空", "Clear")) {
                     monitor.clearLogs()
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
             }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 10)
+            .padding(.horizontal, 22)
+            .padding(.vertical, 14)
 
-            Divider().background(Color.white.opacity(0.08))
+            Rectangle().fill(NGTheme.hairline).frame(height: 0.5)
 
-            // Table Header
             HStack(spacing: 8) {
-                Text(L("时间", "Time")).frame(width: 60, alignment: .leading)
-                Text(L("模式", "Mode")).frame(width: 44, alignment: .leading)
-                Text(L("风险", "Risk")).frame(width: 72, alignment: .leading)
-                Text(L("出口 IP", "Exit IP")).frame(width: 128, alignment: .leading)
-                Text(L("属性", "Type")).frame(width: 72, alignment: .leading)
-                Text(L("延迟", "TTFB")).frame(width: 58, alignment: .trailing)
-                Text(L("诊断摘要", "Summary")).frame(maxWidth: .infinity, alignment: .leading)
+                Text(L("时间", "Time")).frame(width: 58, alignment: .leading)
+                Text(L("模式", "Mode")).frame(width: 42, alignment: .leading)
+                Text(L("风险", "Risk")).frame(width: 68, alignment: .leading)
+                Text(L("出口 IP", "Exit IP")).frame(width: 126, alignment: .leading)
+                Text(L("属性", "Type")).frame(width: 68, alignment: .leading)
+                Text(L("延迟", "TTFB")).frame(width: 54, alignment: .trailing)
+                Text(L("摘要", "Summary")).frame(maxWidth: .infinity, alignment: .leading)
             }
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundColor(.white.opacity(0.55))
-            .padding(.horizontal, 18)
-            .padding(.vertical, 7)
-            .background(Color.white.opacity(0.03))
+            .font(.system(size: 10.5, weight: .medium))
+            .foregroundColor(NGTheme.textMuted)
+            .padding(.horizontal, 22)
+            .padding(.vertical, 8)
+            .background(Color.white.opacity(0.02))
+
+            Rectangle().fill(NGTheme.hairline).frame(height: 0.5)
 
             ScrollView {
-                LazyVStack(spacing: 1) {
+                LazyVStack(spacing: 0) {
                     ForEach(monitor.logs) { row in
                         HStack(spacing: 8) {
                             Text(timeFormatter.string(from: row.timestamp))
                                 .font(.system(size: 11, design: .monospaced))
-                                .foregroundColor(.white.opacity(0.65))
-                                .frame(width: 60, alignment: .leading)
+                                .foregroundColor(NGTheme.textMuted)
+                                .frame(width: 58, alignment: .leading)
 
                             Text(row.probeMode.shortLabel(lang))
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundColor(row.probeMode == .stealth ? .cyan : .white.opacity(0.7))
-                                .frame(width: 44, alignment: .leading)
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundColor(row.probeMode == .stealth ? NGTheme.accent : NGTheme.textSecondary)
+                                .frame(width: 42, alignment: .leading)
 
-                            Text("\(row.riskLevel.label(lang)) \(row.riskScore)")
-                                .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                .foregroundColor(row.riskLevel.color)
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 2)
-                                .background(row.riskLevel.color.opacity(0.15))
-                                .clipShape(Capsule())
-                                .frame(width: 72, alignment: .leading)
+                            HStack(spacing: 4) {
+                                Circle().fill(row.riskLevel.color).frame(width: 5, height: 5)
+                                Text("\(row.riskScore)")
+                                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                                    .foregroundColor(row.riskLevel.color)
+                            }
+                            .frame(width: 68, alignment: .leading)
 
                             Text("\(ngShortIP(row.ip)) (\(row.loc))")
                                 .font(.system(size: 11, design: .monospaced))
-                                .foregroundColor(row.isIPv6 ? RiskLevel.danger.color : .white.opacity(0.9))
+                                .foregroundColor(row.isIPv6 ? RiskLevel.danger.color : NGTheme.textPrimary.opacity(0.9))
                                 .lineLimit(1)
-                                .frame(width: 128, alignment: .leading)
+                                .frame(width: 126, alignment: .leading)
 
                             Text(row.ipCategory.badgeText(lang))
-                                .font(.system(size: 10, weight: .semibold))
+                                .font(.system(size: 10.5))
                                 .foregroundColor(row.ipCategory.color)
-                                .frame(width: 72, alignment: .leading)
+                                .frame(width: 68, alignment: .leading)
 
                             Text(row.ok ? String(format: "%.0fms", row.chatgptTtfbMs) : L("超时", "Timeout"))
                                 .font(.system(size: 11, design: .monospaced))
                                 .foregroundColor(row.ok ? ngLatencyColor(row.chatgptTtfbMs / 1000.0) : RiskLevel.danger.color)
-                                .frame(width: 58, alignment: .trailing)
+                                .frame(width: 54, alignment: .trailing)
 
                             Text(row.summary)
                                 .font(.system(size: 11))
-                                .foregroundColor(.white.opacity(0.78))
+                                .foregroundColor(NGTheme.textSecondary)
                                 .lineLimit(1)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 7)
-                        .background(Color.white.opacity(0.02))
+                        .padding(.horizontal, 22)
+                        .padding(.vertical, 8)
+                        Rectangle().fill(NGTheme.hairline).frame(height: 0.5).padding(.leading, 22)
                     }
                 }
             }
         }
     }
 
-    // MARK: - Tab 2: Settings
+    // MARK: - Tab 3: Preferences (macOS Sequoia / Linear Inset Grouped Lists)
 
     private var settingsTab: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                // Language & Startup & Alerts
-                settingsSection(title: L("语言、启动与原生通知", "Language, Startup & Native Notifications")) {
+            VStack(alignment: .leading, spacing: 18) {
+                // 1. General & Notifications
+                settingsGroup(title: L("通用与原生通知", "General & Notifications")) {
                     HStack {
-                        Text(L("界面语言 / Interface Language", "Interface Language / 界面语言"))
-                            .font(.system(size: 13))
+                        Text(L("界面语言", "Language"))
+                            .font(.system(size: 12.5))
+                            .foregroundColor(NGTheme.textPrimary)
                         Spacer()
                         Picker("", selection: $monitor.language) {
                             ForEach(AppLanguage.allCases) { opt in
@@ -909,285 +982,236 @@ struct ConsoleView: View {
                             }
                         }
                         .pickerStyle(.segmented)
-                        .frame(width: 240)
+                        .frame(width: 220)
                     }
-
-                    Divider().background(Color.white.opacity(0.08))
-
-                    Toggle(L("开机自动启动「网络哨兵」(macOS LaunchAgent)", "Launch NetGuard at login (macOS LaunchAgent)"), isOn: $monitor.launchAtLogin)
-                        .font(.system(size: 13))
-                    Text(L("开启后会写入 ~/Library/LaunchAgents/com.netguard.monitor.plist，下次重启 Mac 自动拉起。", "Writes ~/Library/LaunchAgents/com.netguard.monitor.plist to start automatically on login."))
-                        .font(.system(size: 11))
-                        .foregroundColor(.white.opacity(0.5))
-
-                    Divider().background(Color.white.opacity(0.08))
-
-                    Toggle(L("启用 macOS 原生系统通知（高危预警 / IP 漂移 / 降级机房）", "Enable macOS Native Notifications (High Risk / IP Drift / Downgrade)"), isOn: $monitor.enableSystemNotifications)
-                        .font(.system(size: 13))
-                    Text(L("安全声明：系统通知仅作提醒，绝不会因警报自动关闭你的 Codex / ChatGPT 或任何系统进程。", "Safety guarantee: alerts only notify you and will NEVER auto-terminate Codex, ChatGPT, or any system process."))
-                        .font(.system(size: 11))
-                        .foregroundColor(.cyan.opacity(0.8))
-
-                    Toggle(L("高危或出口 IP 变动时播放提示音", "Play alert sound on High Risk or exit IP change"), isOn: $monitor.alertSoundOnDanger)
-                        .font(.system(size: 13))
+                    groupDivider
+                    Toggle(L("开机自动启动 (macOS LaunchAgent)", "Launch at login (macOS LaunchAgent)"), isOn: $monitor.launchAtLogin)
+                        .font(.system(size: 12.5))
+                    groupDivider
+                    VStack(alignment: .leading, spacing: 4) {
+                        Toggle(L("macOS 原生系统通知（高危 / IP 漂移 / 降级）", "Native macOS notifications (High Risk / Drift / Downgrade)"), isOn: $monitor.enableSystemNotifications)
+                            .font(.system(size: 12.5))
+                        Text(L("仅推送提醒，绝不会因警报自动终止 Codex / ChatGPT 或任何系统进程。", "Notification-only — never auto-terminates Codex, ChatGPT, or any system process."))
+                            .font(.system(size: 10.5))
+                            .foregroundColor(NGTheme.textMuted)
+                    }
+                    groupDivider
+                    Toggle(L("高危或出口 IP 变动时播放提示音", "Alert sound on High Risk or IP change"), isOn: $monitor.alertSoundOnDanger)
+                        .font(.system(size: 12.5))
                 }
 
-                // Clash / Mihomo Proxy Ecosystem Integration
-                settingsSection(title: L("代理生态联动 (Clash / Mihomo · 只读)", "Proxy Ecosystem (Clash / Mihomo · Read-Only)")) {
-                    Toggle(L("启用 Clash / Mihomo 节点名称与模式联动", "Enable Clash / Mihomo Active Node & Mode Display"), isOn: $monitor.clashEnabled)
-                        .font(.system(size: 13))
-
+                // 2. Clash / Mihomo Integration
+                settingsGroup(title: L("代理生态联动 (Clash / Mihomo · 只读)", "Proxy Ecosystem (Clash / Mihomo · Read-Only)")) {
+                    Toggle(L("启用 Clash / Mihomo 节点展示与代理流量精算", "Enable Clash / Mihomo node display & proxy-only audit"), isOn: $monitor.clashEnabled)
+                        .font(.system(size: 12.5))
+                    groupDivider
                     HStack(spacing: 8) {
-                        Text(L("控制器地址", "Controller"))
+                        Text(L("控制器", "Endpoint"))
                             .font(.system(size: 12))
-                            .foregroundColor(.white.opacity(0.75))
-                            .frame(width: 72, alignment: .leading)
+                            .foregroundColor(NGTheme.textSecondary)
+                            .frame(width: 58, alignment: .leading)
                         TextField("http://127.0.0.1:9097", text: $monitor.clashEndpoint)
                             .textFieldStyle(.roundedBorder)
-                            .font(.system(size: 12, design: .monospaced))
-                        Button {
+                            .font(.system(size: 11.5, design: .monospaced))
+                        subtleActionBtn(icon: "magnifyingglass", title: monitor.isDetectingClash ? L("扫描中…", "Scanning…") : L("自动探测", "Auto-Detect"), disabled: monitor.isDetectingClash) {
                             Task { await monitor.autoDetectClashController() }
-                        } label: {
-                            Text(monitor.isDetectingClash ? L("扫描中...", "Scanning...") : L("自动探测", "Auto-Detect"))
-                                .font(.system(size: 11, weight: .semibold))
                         }
-                        .controlSize(.small)
-                        .disabled(monitor.isDetectingClash)
                     }
-
                     HStack(spacing: 8) {
                         Text("Secret")
                             .font(.system(size: 12))
-                            .foregroundColor(.white.opacity(0.75))
-                            .frame(width: 72, alignment: .leading)
+                            .foregroundColor(NGTheme.textSecondary)
+                            .frame(width: 58, alignment: .leading)
                         SecureField(L("留空则无鉴权 (可选)", "Optional Bearer secret"), text: $monitor.clashSecret)
                             .textFieldStyle(.roundedBorder)
-                            .font(.system(size: 12, design: .monospaced))
+                            .font(.system(size: 11.5, design: .monospaced))
                     }
-
                     if let fb = monitor.clashDetectFeedback {
                         Text(fb)
                             .font(.system(size: 11))
-                            .foregroundColor(.cyan)
-                    } else {
-                        Text(L("支持 HTTP 地址（如 http://127.0.0.1:9097）或 Unix Socket（unix:///path/verge-mihomo.sock），仅只读查询当前命中节点与 Rule/Global 模式。", "Supports HTTP (e.g. http://127.0.0.1:9097) or Unix socket (unix:///.../verge-mihomo.sock). Strictly read-only."))
-                            .font(.system(size: 11))
-                            .foregroundColor(.white.opacity(0.5))
+                            .foregroundColor(NGTheme.accent)
                     }
                 }
 
-                // Traffic Audit & Quota Alert Settings (v1.3)
-                settingsSection(title: L("流量审计与超额提醒", "Traffic Audit & Quota Alerts")) {
-                    Toggle(L("启用后台流量监测（Clash 代理精算 / nettop 兜底）", "Enable background traffic audit (Clash proxy-only / nettop fallback)"), isOn: $monitor.trafficMonitoringEnabled)
-                        .font(.system(size: 13))
-
-                    Toggle(L("在悬浮窗底部显示实时速率与已用流量条", "Show live throughput & usage strip on Floating HUD"), isOn: $monitor.showHudTrafficStrip)
-                        .font(.system(size: 13))
-
+                // 3. Traffic Audit
+                settingsGroup(title: L("流量审计与超额提醒", "Traffic Audit & Alerts")) {
+                    Toggle(L("启用后台流量监测", "Enable background traffic audit"), isOn: $monitor.trafficMonitoringEnabled)
+                        .font(.system(size: 12.5))
+                    groupDivider
+                    Toggle(L("悬浮窗底部显示实时速率条", "Show live traffic ticker on HUD"), isOn: $monitor.showHudTrafficStrip)
+                        .font(.system(size: 12.5))
+                    groupDivider
                     HStack {
-                        Text(L("单应用会话耗流提醒阈值", "Per-App High-Usage Alert"))
-                            .font(.system(size: 13))
+                        Text(L("单应用超额提醒阈值", "Per-app alert threshold"))
+                            .font(.system(size: 12.5))
                         Spacer()
                         let thresholds: [(String, Int)] = [
-                            (L("关闭", "Off"), 0),
-                            ("50 MB", 50),
-                            ("100 MB", 100),
-                            ("300 MB", 300),
-                            ("500 MB", 500)
+                            (L("关闭", "Off"), 0), ("50 MB", 50), ("100 MB", 100), ("300 MB", 300), ("500 MB", 500)
                         ]
-                        HStack(spacing: 6) {
+                        HStack(spacing: 5) {
                             ForEach(thresholds, id: \.1) { item in
-                                let selected = monitor.trafficAlertThresholdMB == item.1
+                                let sel = monitor.trafficAlertThresholdMB == item.1
                                 Button {
                                     monitor.trafficAlertThresholdMB = item.1
                                 } label: {
                                     Text(item.0)
-                                        .font(.system(size: 11, weight: selected ? .bold : .medium))
-                                        .foregroundColor(selected ? .white : .white.opacity(0.75))
+                                        .font(.system(size: 10.5, weight: sel ? .semibold : .regular))
+                                        .foregroundColor(sel ? NGTheme.textPrimary : NGTheme.textSecondary)
                                         .padding(.horizontal, 8)
                                         .padding(.vertical, 4)
-                                        .background(selected ? Color.accentColor.opacity(0.85) : Color.white.opacity(0.08))
-                                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                                        .background(sel ? Color.white.opacity(0.14) : Color.white.opacity(0.04))
+                                        .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                                 }
                                 .buttonStyle(.plain)
                             }
                         }
                     }
-
-                    Text(L("达到阈值仅推送一次原生系统通知，帮助你及时用 DIRECT 规则止损，绝不自动终止任何进程。", "Sends a single native notification when crossed so you can add a DIRECT rule — never auto-kills processes."))
-                        .font(.system(size: 11))
-                        .foregroundColor(.cyan.opacity(0.8))
                 }
 
-                // Floating HUD settings
-                settingsSection(title: L("桌面悬浮组件", "Desktop Floating HUD")) {
+                // 4. Floating HUD
+                settingsGroup(title: L("桌面悬浮窗", "Floating HUD")) {
                     Toggle(L("显示桌面悬浮窗", "Show floating HUD"), isOn: $isHudVisible)
-                        .font(.system(size: 13))
-
-                    Toggle(L("悬浮窗始终置顶在所有窗口上方", "Keep HUD always on top"), isOn: $monitor.hudAlwaysOnTop)
-                        .font(.system(size: 13))
-
+                        .font(.system(size: 12.5))
+                    groupDivider
+                    Toggle(L("始终置顶在所有窗口上方", "Keep always on top"), isOn: $monitor.hudAlwaysOnTop)
+                        .font(.system(size: 12.5))
+                    groupDivider
                     HStack {
-                        Text(L("悬浮窗形态", "HUD Style"))
-                            .font(.system(size: 13))
+                        Text(L("悬浮窗形态", "Style"))
+                            .font(.system(size: 12.5))
                         Spacer()
                         Picker("", selection: $isHudExpanded) {
-                            Text(L("极简胶囊", "Compact Pill")).tag(false)
-                            Text(L("完整卡片", "Expanded Card")).tag(true)
+                            Text(L("极简胶囊", "Pill")).tag(false)
+                            Text(L("完整卡片", "Card")).tag(true)
                         }
                         .pickerStyle(.segmented)
-                        .frame(width: 210)
+                        .frame(width: 170)
                     }
-
+                    groupDivider
                     HStack {
-                        Text(String(format: L("悬浮窗不透明度 (%.0f%%)", "HUD Opacity (%.0f%%)"), monitor.hudOpacity * 100))
-                            .font(.system(size: 13))
+                        Text(String(format: L("不透明度 (%.0f%%)", "Opacity (%.0f%%)"), monitor.hudOpacity * 100))
+                            .font(.system(size: 12.5))
                         Spacer()
                         Slider(value: $monitor.hudOpacity, in: 0.5...1.0, step: 0.05)
-                            .frame(width: 180)
+                            .frame(width: 170)
                     }
-
+                    groupDivider
                     HStack {
-                        Text(L("按住悬浮窗任意非按钮区域即可拖动，位置自动记忆。", "Drag any empty area on the HUD to move it; position is saved automatically."))
+                        Text(L("拖动空白处即可移动位置并自动记忆", "Drag empty space to move; position auto-saves"))
                             .font(.system(size: 11))
-                            .foregroundColor(.white.opacity(0.55))
+                            .foregroundColor(NGTheme.textMuted)
                         Spacer()
-                        Button(L("重置到右上角", "Reset Position"), action: onResetHudPosition)
-                            .controlSize(.small)
+                        subtleActionBtn(icon: "arrow.uturn.backward", title: L("重置位置", "Reset")) {
+                            onResetHudPosition()
+                        }
                     }
                 }
 
-                // Probe & Baseline settings
-                settingsSection(title: L("隐蔽巡检、检测频率与安全基准 IP", "Stealth Mode, Polling Interval & Baseline IP")) {
-                    Toggle(L("隐蔽静默巡检模式（定时检测不触达 OpenAI 域名）", "Stealth Mode (zero OpenAI hits on scheduled checks)"), isOn: $monitor.stealthMode)
-                        .font(.system(size: 13))
-                    Text(L("开启后，后台定时巡检只查本机代理/TUN、Cloudflare 出口 IP 与 ASN 家宽属性，完全不请求 chatgpt.com / ws.chatgpt.com；点击「全量检测」时才做全链路探测。", "When enabled, scheduled checks only probe local proxy/TUN, Cloudflare edge, and cached ASN intel — zero hits to OpenAI. Use Full Check anytime for end-to-end tests."))
-                        .font(.system(size: 11))
-                        .foregroundColor(.white.opacity(0.5))
-
-                    Divider().background(Color.white.opacity(0.08))
-
+                // 5. Stealth Polling & Baseline IP
+                settingsGroup(title: L("静默巡检、间隔与基准 IP", "Stealth Polling & Baseline")) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Toggle(L("隐蔽静默巡检模式（后台零 OpenAI 触达）", "Stealth Mode (zero OpenAI hits on schedule)"), isOn: $monitor.stealthMode)
+                            .font(.system(size: 12.5))
+                        Text(L("后台只测本机代理/TUN、Cloudflare 出口与缓存 ASN；手动点击全量检测才探测 OpenAI。", "Background polls skip OpenAI domains completely; run Full Check anytime."))
+                            .font(.system(size: 10.5))
+                            .foregroundColor(NGTheme.textMuted)
+                    }
+                    groupDivider
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            Text(L("自动检测间隔", "Auto-Check Interval"))
-                                .font(.system(size: 13))
+                            Text(L("自动巡检间隔", "Polling Interval"))
+                                .font(.system(size: 12.5))
                             Spacer()
-                            Text(monitor.refreshInterval > 0
-                                 ? L("当前：每 \(ngFormatInterval(monitor.refreshInterval, lang: lang))", "Current: Every \(ngFormatInterval(monitor.refreshInterval, lang: lang))")
-                                 : L("当前：仅手动检测", "Current: Manual Only"))
+                            Text(monitor.refreshInterval > 0 ? ngFormatInterval(monitor.refreshInterval, lang: lang) : L("仅手动", "Manual"))
                                 .font(.system(size: 11, design: .monospaced))
-                                .foregroundColor(.cyan)
+                                .foregroundColor(NGTheme.accent)
                         }
-
                         let intervalOptions: [(String, Int)] = [
-                            (L("10 秒", "10s"), 10), (L("15 秒", "15s"), 15), (L("30 秒", "30s"), 30), (L("1 分钟", "1m"), 60),
-                            (L("5 分钟", "5m"), 300), (L("10 分钟", "10m"), 600), (L("30 分钟", "30m"), 1800), (L("仅手动", "Manual"), 0)
+                            (L("10秒", "10s"), 10), (L("15秒", "15s"), 15), (L("30秒", "30s"), 30), (L("1分钟", "1m"), 60),
+                            (L("5分钟", "5m"), 300), (L("10分钟", "10m"), 600), (L("30分钟", "30m"), 1800), (L("手动", "Manual"), 0)
                         ]
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
                             ForEach(intervalOptions, id: \.1) { item in
-                                let selected = monitor.refreshInterval == item.1
+                                let sel = monitor.refreshInterval == item.1
                                 Button {
                                     monitor.refreshInterval = item.1
                                 } label: {
                                     Text(item.0)
-                                        .font(.system(size: 12, weight: selected ? .bold : .medium))
-                                        .foregroundColor(selected ? .white : .white.opacity(0.75))
+                                        .font(.system(size: 11, weight: sel ? .semibold : .regular))
+                                        .foregroundColor(sel ? NGTheme.textPrimary : NGTheme.textSecondary)
                                         .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 6)
-                                        .background(selected ? Color.accentColor.opacity(0.85) : Color.white.opacity(0.08))
-                                        .clipShape(RoundedRectangle(cornerRadius: 7))
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 7)
-                                                .strokeBorder(selected ? Color.white.opacity(0.35) : Color.clear, lineWidth: 0.8)
-                                        )
+                                        .padding(.vertical, 5)
+                                        .background(sel ? Color.white.opacity(0.14) : Color.white.opacity(0.04))
+                                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                                 }
                                 .buttonStyle(.plain)
                             }
                         }
                     }
-
-                    Divider().background(Color.white.opacity(0.08))
-
+                    groupDivider
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(L("当前安全基准 IP", "Pinned Safe Baseline IP"))
-                                .font(.system(size: 13))
-                            Text(monitor.baselineIP.isEmpty
-                                 ? L("尚未锁定（首次正常 IPv4 会自动设为基准）", "Not pinned yet (first clean IPv4 is auto-pinned)")
-                                 : "\(monitor.baselineIP) (\(monitor.baselineLoc))")
-                                .font(.system(size: 12, design: .monospaced))
-                                .foregroundColor(.cyan)
+                            Text(L("安全基准 IP", "Pinned Baseline IP"))
+                                .font(.system(size: 12.5))
+                            Text(monitor.baselineIP.isEmpty ? L("尚未锁定", "Not set") : "\(monitor.baselineIP) (\(monitor.baselineLoc))")
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundColor(NGTheme.textSecondary)
                         }
                         Spacer()
-                        Button(L("锁定当前 IP", "Pin Current")) { monitor.lockCurrentIPAsBaseline() }
-                            .controlSize(.small)
-                        Button(L("清除基准", "Clear")) { monitor.clearBaseline() }
-                            .controlSize(.small)
+                        subtleActionBtn(icon: "lock", title: L("锁定当前", "Pin")) { monitor.lockCurrentIPAsBaseline() }
+                        subtleActionBtn(icon: "xmark", title: L("清除", "Clear")) { monitor.clearBaseline() }
                     }
                 }
 
-                // Software Update & About
-                settingsSection(title: L("版本与一键检查更新", "Version & Software Updates")) {
-                    HStack(spacing: 10) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("NetGuard · v\(NetworkMonitor.appVersion)")
-                                .font(.system(size: 13, weight: .bold, design: .monospaced))
-                                .foregroundColor(.white)
+                // 6. Updates & Quit
+                settingsGroup(title: L("版本与更新", "Version & Updates")) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("NetGuard v\(NetworkMonitor.appVersion)")
+                                .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
+                                .foregroundColor(NGTheme.textPrimary)
                             updateStatusLabel
                         }
                         Spacer()
-
                         if case .updateAvailable = monitor.updateState {
                             Button {
                                 monitor.openReleaseDownloadPage()
                             } label: {
-                                Label(L("前往下载 .dmg", "Download .dmg"), systemImage: "arrow.down.circle.fill")
-                                    .font(.system(size: 12, weight: .bold))
-                                    .foregroundColor(.white)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 6)
-                                    .background(RiskLevel.safe.color.opacity(0.85))
-                                    .clipShape(RoundedRectangle(cornerRadius: 7))
+                                Text(L("前往下载", "Download"))
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundColor(.black)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .background(RiskLevel.safe.color)
+                                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                             }
                             .buttonStyle(.plain)
                         }
-
-                        Button {
+                        subtleActionBtn(
+                            icon: "arrow.triangle.2.circlepath",
+                            title: monitor.updateState == .checking ? L("检查中…", "Checking…") : L("检查更新", "Check Updates"),
+                            disabled: monitor.updateState == .checking
+                        ) {
                             Task { await monitor.checkForUpdates() }
-                        } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: "arrow.triangle.2.circlepath")
-                                Text(monitor.updateState == .checking
-                                     ? L("检查中...", "Checking...")
-                                     : L("一键检查更新", "Check for Updates"))
-                            }
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(Color.white.opacity(0.12))
-                            .clipShape(RoundedRectangle(cornerRadius: 7))
                         }
-                        .buttonStyle(.plain)
-                        .disabled(monitor.updateState == .checking)
                     }
                 }
 
                 HStack {
                     Spacer()
                     Button(role: .destructive, action: onQuitApp) {
-                        Text(L("彻底退出 网络哨兵", "Quit NetGuard"))
-                            .font(.system(size: 12, weight: .semibold))
+                        Text(L("退出 网络哨兵", "Quit NetGuard"))
+                            .font(.system(size: 11.5, weight: .medium))
                             .foregroundColor(RiskLevel.danger.color)
-                            .padding(.horizontal, 14)
+                            .padding(.horizontal, 12)
                             .padding(.vertical, 6)
-                            .background(RiskLevel.danger.color.opacity(0.15))
-                            .clipShape(RoundedRectangle(cornerRadius: 7))
+                            .background(RiskLevel.danger.color.opacity(0.10))
+                            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                     }
                     .buttonStyle(.plain)
                 }
             }
-            .padding(18)
+            .padding(22)
         }
     }
 
@@ -1195,20 +1219,20 @@ struct ConsoleView: View {
     private var updateStatusLabel: some View {
         switch monitor.updateState {
         case .idle:
-            Text(L("点击右侧按钮从 GitHub Releases 检查最新版", "Check GitHub Releases for the latest macOS Universal build"))
+            Text(L("从 GitHub Releases 检查最新版本", "Check GitHub Releases for updates"))
                 .font(.system(size: 11))
-                .foregroundColor(.white.opacity(0.55))
+                .foregroundColor(NGTheme.textMuted)
         case .checking:
-            Text(L("正在连接 GitHub Releases API...", "Contacting GitHub Releases API..."))
+            Text(L("正在连接 GitHub…", "Contacting GitHub…"))
                 .font(.system(size: 11))
-                .foregroundColor(.cyan)
+                .foregroundColor(NGTheme.accent)
         case .upToDate(let current):
-            Text(L("✓ 当前已是最新版本 (v\(current))", "✓ You are up to date (v\(current))"))
-                .font(.system(size: 11, weight: .medium))
+            Text(L("已是最新版本 (v\(current))", "Up to date (v\(current))"))
+                .font(.system(size: 11))
                 .foregroundColor(RiskLevel.safe.color)
         case .updateAvailable(let latest, _):
-            Text(L("🎉 发现新版本 \(latest)，可点击前往下载", "🎉 New release \(latest) is available"))
-                .font(.system(size: 11, weight: .semibold))
+            Text(L("发现新版本 \(latest)", "New release \(latest) available"))
+                .font(.system(size: 11, weight: .medium))
                 .foregroundColor(RiskLevel.caution.color)
         case .failed(let msg):
             Text(msg)
@@ -1217,52 +1241,84 @@ struct ConsoleView: View {
         }
     }
 
-    // MARK: - Helpers
+    // MARK: - Refined Reusable Components
 
-    private func settingsSection<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+    private var vDivider: some View {
+        Rectangle().fill(NGTheme.hairline).frame(width: 0.5)
+    }
+
+    private var groupDivider: some View {
+        Rectangle().fill(NGTheme.hairline).frame(height: 0.5)
+    }
+
+    private func settingsGroup<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
             Text(title)
-                .font(.system(size: 12, weight: .bold))
-                .foregroundColor(.white.opacity(0.7))
-            VStack(alignment: .leading, spacing: 10) {
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(NGTheme.textMuted)
+                .padding(.leading, 4)
+            VStack(alignment: .leading, spacing: 11) {
                 content()
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.white.opacity(0.05))
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .background(NGTheme.surface)
+            .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .strokeBorder(NGTheme.hairline, lineWidth: 0.5)
+            )
         }
     }
 
-    private func statCard(title: String, value: String, detail: String, color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+    private func kpiColumn(title: String, value: String, detail: String, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
             Text(title)
                 .font(.system(size: 10, weight: .medium))
-                .foregroundColor(.white.opacity(0.55))
+                .foregroundColor(NGTheme.textMuted)
             Text(value)
-                .font(.system(size: 16, weight: .bold, design: .monospaced))
+                .font(.system(size: 15, weight: .semibold, design: .monospaced))
                 .foregroundColor(color)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
             Text(detail)
                 .font(.system(size: 10))
-                .foregroundColor(.white.opacity(0.5))
+                .foregroundColor(NGTheme.textMuted)
                 .lineLimit(1)
         }
-        .padding(12)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.white.opacity(0.05))
-        .clipShape(RoundedRectangle(cornerRadius: 11))
     }
 
-    private func tagPill(_ text: String, color: Color) -> some View {
+    private func softPill(_ text: String, color: Color) -> some View {
         Text(text)
-            .font(.system(size: 10, weight: .bold, design: .monospaced))
+            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
             .foregroundColor(color)
-            .padding(.horizontal, 7)
+            .padding(.horizontal, 6.5)
             .padding(.vertical, 2)
-            .background(color.opacity(0.18))
-            .clipShape(Capsule())
+            .background(color.opacity(0.12))
+            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+    }
+
+    private func subtleActionBtn(icon: String, title: String, disabled: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: icon).font(.system(size: 10))
+                Text(title).font(.system(size: 11, weight: .medium))
+            }
+            .foregroundColor(NGTheme.textPrimary.opacity(0.85))
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4.5)
+            .background(Color.white.opacity(0.07))
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5)
+            )
+        }
+        .buttonStyle(.plain)
+        .disabled(disabled)
     }
 
     private var timeFormatter: DateFormatter {

@@ -27,10 +27,10 @@ public static class RiskLevelExtensions
 
     public static string HexColor(this RiskLevel level) => level switch
     {
-        RiskLevel.Safe => "#2ED173",
-        RiskLevel.Caution => "#FAB82E",
-        RiskLevel.Danger => "#F54752",
-        _ => "#8A94A6"
+        RiskLevel.Safe => "#34D399",
+        RiskLevel.Caution => "#FBBF24",
+        RiskLevel.Danger => "#FB7185",
+        _ => "#6B758A"
     };
 
     public static string Subtitle(this RiskLevel level, ResolvedLanguage lang) => level switch
@@ -70,10 +70,10 @@ public static class IPNetworkCategoryExtensions
 
     public static string HexColor(this IPNetworkCategory cat) => cat switch
     {
-        IPNetworkCategory.Residential or IPNetworkCategory.Mobile => "#2ED173",
-        IPNetworkCategory.Hosting => "#FAB82E",
-        IPNetworkCategory.Proxy => "#F54752",
-        _ => "#8A94A6"
+        IPNetworkCategory.Residential or IPNetworkCategory.Mobile => "#34D399",
+        IPNetworkCategory.Hosting => "#FBBF24",
+        IPNetworkCategory.Proxy => "#FB7185",
+        _ => "#6B758A"
     };
 }
 

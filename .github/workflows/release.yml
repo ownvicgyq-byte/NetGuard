@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v2.0.0)'
+        description: 'Release tag (e.g. v2.1.0)'
         required: true
-        default: 'v2.0.0'
+        default: 'v2.1.0'
 
 permissions:
   contents: write
@@ -95,10 +95,10 @@ jobs:
             > ℹ️ macOS 首次运行如遇 Gatekeeper 提示，在终端执行一次 ``xattr -cr /Applications/网络哨兵.app`` 即可打开。
 
           ### Highlights / 更新亮点
-          - **完整原生 Windows 10/11 客户端正式上线 (Native WPF .NET 8)**：与 macOS 版功能 100% 对齐——支持可拖动置顶暗黑悬浮窗（极简胶囊/完整卡片）、动态状态系统托盘、Windows 原生系统通知、注册表系统代理与 Wintun 虚拟网卡识别、系统 DNS 健康体检、开机自启与手动一键安全退出 ChatGPT / Codex。
-          - **双引擎梯子流量审计 (Dual-Engine Proxy Traffic Audit)**：对接 Clash / Mihomo ``/connections`` API 自动剔除 ``DIRECT`` 直连、只精算梯子代理流量与具体域名，一键复制 ``PROCESS-NAME`` / ``DOMAIN-SUFFIX`` ``DIRECT`` 规则，并内置系统原生兜底统计与单应用超额提醒（**绝不自动强杀任何进程**）。
-          - **深度网络体检 & ASN 住宅/机房识别**：四段耗时拆解（``DNS / TCP / TLS / 首包等待``）、出口时区一致性比对、按 IP 缓存 ASN 家宽/机房识别。
-          - **隐蔽静默巡检模式 (默认开启) & 中英双语 UI & 一键检查更新**：后台定时巡检零 OpenAI 触达，全界面实时中/英双语切换，双平台各通过全部 19 项自动化对抗与流量审计测试。
+          - **全新极简高级暗黑 UI 重塑（macOS & Windows 双端同步）**：参考 Apple HIG / Linear / OrbStack 设计语言——全面去除厚重外框与框套框，改为 `0.5pt` 玻璃高光描边、低饱和翡翠绿/琥珀/珊瑚红语义色、侧边栏四标签控制台、细分割线 KPI 条与平滑贝塞尔曲线走势图。
+          - **Windows 10/11 原生客户端 + macOS Universal 双平台全功能对齐**：可拖动置顶磨砂悬浮窗、系统托盘/菜单栏、原生通知、Clash / Mihomo 节点只读联动与手动一键安全退出 Codex（绝不自动杀进程）。
+          - **双引擎梯子流量审计**：对接 Clash `/connections` 剔除 `DIRECT` 精算代理流量、展开查看域名、一键复制 `DIRECT` 规则与单应用超额提醒。
+          - **深度体检 & 隐蔽静默模式 & 双语 UI**：四段耗时拆解、时区/DNS 一致性、ASN 家宽/机房识别、中英实时切换，双平台各通过 19 项自动化测试。
           "@
           $notes | Set-Content -Encoding utf8 "release_notes.md"
 

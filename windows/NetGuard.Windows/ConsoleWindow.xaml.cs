@@ -54,75 +54,105 @@ public partial class ConsoleWindow : Window
     public void Render()
     {
         var L = _monitor.L;
+        var lang = _monitor.ResolvedLang;
         Title = L.T("网络哨兵 · 控制台", "NetGuard Console");
 
         var mainGrid = new Grid();
-        mainGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        mainGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        mainGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(184) });
+        mainGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.8) });
+        mainGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-        // Top Navigation Bar
-        var navDock = new DockPanel { LastChildFill = false };
-        var riskHex = _monitor.Snapshot?.RiskLevel.HexColor() ?? "#8A94A6";
+        // Left Sleek Sidebar (Linear / OrbStack Aesthetic)
+        var riskHex = _monitor.Snapshot?.RiskLevel.HexColor() ?? "#6B758A";
+        var sideDock = new DockPanel { LastChildFill = true };
 
-        var brand = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        brand.Children.Add(UiHelpers.CreateStatusDot(riskHex, 9));
-        var brandTxt = UiHelpers.Txt(L.T("网络哨兵 · 控制台", "NetGuard Console"), 14.5, FontWeights.Bold);
-        brandTxt.Margin = new Thickness(7, 0, 0, 0);
-        brandTxt.VerticalAlignment = VerticalAlignment.Center;
-        brand.Children.Add(brandTxt);
-        DockPanel.SetDock(brand, Dock.Left);
-        navDock.Children.Add(brand);
-
-        var fullBtn = UiHelpers.CreateActionButton(
-            _monitor.IsChecking ? L.T("检测中...", "Checking...") : L.T("↻ 全量检测", "↻ Full Check"),
-            () => _ = _monitor.CheckNowAsync(true),
-            accentHex: "#2563EB",
-            solid: true,
-            fontSize: 11.5,
-            padding: new Thickness(12, 6, 12, 6),
-            isEnabled: !_monitor.IsChecking);
-        DockPanel.SetDock(fullBtn, Dock.Right);
-        navDock.Children.Add(fullBtn);
-
-        var tabBar = new StackPanel
+        // Top Brand
+        var brandRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(16, 18, 14, 18), VerticalAlignment = VerticalAlignment.Center };
+        var shieldBadge = new Border
         {
-            Orientation = Orientation.Horizontal,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(20, 0, 20, 0)
+            Width = 26, Height = 26,
+            CornerRadius = new CornerRadius(7),
+            Background = UiHelpers.BrushFromHex("#34D399", 40),
+            BorderBrush = UiHelpers.WhiteAlpha(0.14),
+            BorderThickness = new Thickness(0.6),
+            Child = UiHelpers.Txt("🛡", 12, FontWeights.SemiBold, UiHelpers.BrushFromHex("#34D399"))
         };
+        ((TextBlock)shieldBadge.Child).HorizontalAlignment = HorizontalAlignment.Center;
+        ((TextBlock)shieldBadge.Child).VerticalAlignment = VerticalAlignment.Center;
+        brandRow.Children.Add(shieldBadge);
+        var brandTxtStack = new StackPanel { Margin = new Thickness(9, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        brandTxtStack.Children.Add(UiHelpers.Txt(L.T("网络哨兵", "NetGuard"), 13, FontWeights.SemiBold));
+        brandTxtStack.Children.Add(UiHelpers.Txt($"v{NetworkMonitor.AppVersion}", 9.5, fg: UiHelpers.WhiteAlpha(0.42), mono: true));
+        brandRow.Children.Add(brandTxtStack);
+        DockPanel.SetDock(brandRow, Dock.Top);
+        sideDock.Children.Add(brandRow);
+
+        // Bottom Live Status + Full Check Button
+        var sideBottom = new StackPanel { Margin = new Thickness(12) };
+        if (_monitor.Snapshot is { } sideSnap)
+        {
+            var miniRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            miniRow.Children.Add(UiHelpers.CreateStatusDot(riskHex, 7));
+            var miniTxt = new StackPanel { Margin = new Thickness(7, 0, 0, 0) };
+            miniTxt.Children.Add(UiHelpers.Txt($"{sideSnap.RiskLevel.Label(lang)} · {sideSnap.RiskScore}", 11, FontWeights.SemiBold, UiHelpers.BrushFromHex(riskHex), mono: true));
+            miniTxt.Children.Add(UiHelpers.Txt(
+                sideSnap.ChatgptTrace.Ok ? $"{sideSnap.ChatgptTrace.Loc} · {NetGuardFormat.Latency(sideSnap.ChatgptTrace.TtfbSeconds)}" : L.T("离线", "Offline"),
+                9.5, fg: UiHelpers.WhiteAlpha(0.46), mono: true));
+            miniRow.Children.Add(miniTxt);
+            var miniCard = UiHelpers.CreateCard(miniRow, 8, new Thickness(9), 0.038);
+            miniCard.Margin = new Thickness(0, 0, 0, 8);
+            sideBottom.Children.Add(miniCard);
+        }
+        var fullBtn = UiHelpers.CreateActionButton(
+            _monitor.IsChecking ? L.T("正在探测…", "Probing…") : L.T("↻ 立即全量检测", "↻ Full Check"),
+            () => _ = _monitor.CheckNowAsync(true),
+            fontSize: 11,
+            padding: new Thickness(10, 7, 10, 7),
+            isEnabled: !_monitor.IsChecking);
+        fullBtn.HorizontalAlignment = HorizontalAlignment.Stretch;
+        sideBottom.Children.Add(fullBtn);
+        DockPanel.SetDock(sideBottom, Dock.Bottom);
+        sideDock.Children.Add(sideBottom);
+
+        // Navigation Items
+        var navList = new StackPanel { Margin = new Thickness(10, 0, 10, 0) };
         var tabDefs = new[]
         {
-            (0, L.T("实时监控", "Overview")),
-            (1, L.T("流量审计", "Traffic")),
-            (2, L.T($"检测记录 ({_monitor.Logs.Count})", $"Logs ({_monitor.Logs.Count})")),
-            (3, L.T("偏好设置", "Preferences"))
+            (0, "◉", L.T("实时监控", "Overview")),
+            (1, "⇅", L.T("流量审计", "Traffic Audit")),
+            (2, "≡", L.T($"检测记录 ({_monitor.Logs.Count})", $"Logs ({_monitor.Logs.Count})")),
+            (3, "⚙", L.T("偏好设置", "Preferences"))
         };
-        foreach (var (idx, label) in tabDefs)
+        foreach (var (idx, icon, label) in tabDefs)
         {
             var selected = _monitor.ConsoleSelectedTab == idx;
-            var tBtn = UiHelpers.CreateActionButton(
-                label,
+            var itemBtn = UiHelpers.CreateActionButton(
+                $"{icon}   {label}",
                 () => { _monitor.ConsoleSelectedTab = idx; Render(); },
-                accentHex: selected ? "#3B82F6" : null,
-                solid: selected,
+                accentHex: null,
+                solid: false,
                 fontSize: 11.5,
-                padding: new Thickness(12, 5, 12, 5));
-            tBtn.Margin = new Thickness(3, 0, 3, 0);
-            tabBar.Children.Add(tBtn);
+                padding: new Thickness(10, 7, 10, 7));
+            itemBtn.HorizontalContentAlignment = HorizontalAlignment.Left;
+            itemBtn.Background = selected ? UiHelpers.WhiteAlpha(0.09) : Brushes.Transparent;
+            itemBtn.BorderThickness = new Thickness(0);
+            itemBtn.Foreground = selected ? Brushes.White : UiHelpers.WhiteAlpha(0.62);
+            itemBtn.Margin = new Thickness(0, 0, 0, 3);
+            navList.Children.Add(itemBtn);
         }
-        navDock.Children.Add(tabBar);
+        sideDock.Children.Add(navList);
 
-        var navBorder = new Border
+        var sideBorder = new Border
         {
-            Background = UiHelpers.WhiteAlpha(0.04),
-            BorderBrush = UiHelpers.WhiteAlpha(0.09),
-            BorderThickness = new Thickness(0, 0, 0, 1),
-            Padding = new Thickness(18, 12, 18, 12),
-            Child = navDock
+            Background = UiHelpers.BrushFromHex("#0B0D11"),
+            Child = sideDock
         };
-        Grid.SetRow(navBorder, 0);
-        mainGrid.Children.Add(navBorder);
+        Grid.SetColumn(sideBorder, 0);
+        mainGrid.Children.Add(sideBorder);
+
+        var vDiv = UiHelpers.HairlineV();
+        Grid.SetColumn(vDiv, 1);
+        mainGrid.Children.Add(vDiv);
 
         UIElement body = _monitor.ConsoleSelectedTab switch
         {
@@ -131,7 +161,7 @@ public partial class ConsoleWindow : Window
             2 => BuildLogsTab(),
             _ => BuildSettingsTab()
         };
-        Grid.SetRow(body, 1);
+        Grid.SetColumn(body, 2);
         mainGrid.Children.Add(body);
 
         RootGrid.Children.Clear();

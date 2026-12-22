@@ -10,9 +10,9 @@
     <AssemblyName>NetGuard</AssemblyName>
     <RootNamespace>NetGuard.Windows</RootNamespace>
     <Product>NetGuard 网络哨兵</Product>
-    <Version>2.0.0</Version>
-    <FileVersion>2.0.0.0</FileVersion>
-    <AssemblyVersion>2.0.0.0</AssemblyVersion>
+    <Version>2.1.0</Version>
+    <FileVersion>2.1.0.0</FileVersion>
+    <AssemblyVersion>2.1.0.0</AssemblyVersion>
     <ApplicationIcon>Assets\NetGuard.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>

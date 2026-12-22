@@ -10,7 +10,7 @@ namespace NetGuard.Windows;
 
 public sealed class NetworkMonitor : INotifyPropertyChanged
 {
-    public const string AppVersion = "2.0.0";
+    public const string AppVersion = "2.1.0";
 
     public event PropertyChangedEventHandler? PropertyChanged;
     public event Action<string, string, bool>? NotificationRequested;

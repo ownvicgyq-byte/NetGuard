@@ -16,9 +16,9 @@ enum RiskLevel: String, Sendable {
 
     var color: Color {
         switch self {
-        case .safe: return Color(red: 0.18, green: 0.82, blue: 0.45)
-        case .caution: return Color(red: 0.98, green: 0.72, blue: 0.18)
-        case .danger: return Color(red: 0.96, green: 0.28, blue: 0.32)
+        case .safe: return Color(red: 0.20, green: 0.83, blue: 0.60)     // Refined Emerald #34D399
+        case .caution: return Color(red: 0.98, green: 0.75, blue: 0.15)  // Refined Amber #FBBF24
+        case .danger: return Color(red: 0.98, green: 0.44, blue: 0.52)   // Refined Coral #FB7185
         }
     }
 
