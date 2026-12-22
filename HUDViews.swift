@@ -202,13 +202,28 @@ struct FloatingHUDView: View {
     }
 
     var body: some View {
-        Group {
+        ZStack(alignment: .top) {
             if isExpanded {
                 expandedCard
+                    .transition(
+                        .asymmetric(
+                            insertion: .opacity.combined(with: .scale(scale: 0.96, anchor: .top)),
+                            removal: .opacity.combined(with: .scale(scale: 0.98, anchor: .top))
+                        )
+                    )
             } else {
                 compactPill
+                    .transition(
+                        .asymmetric(
+                            insertion: .opacity.combined(with: .scale(scale: 0.97, anchor: .top)),
+                            removal: .opacity
+                        )
+                    )
             }
         }
+        .frame(width: 328, alignment: .top)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .animation(.easeOut(duration: 0.22), value: isExpanded)
         .opacity(monitor.hudOpacity)
         .preferredColorScheme(.dark)
     }
@@ -273,7 +288,7 @@ struct FloatingHUDView: View {
             .padding(.leading, 14)
             .padding(.trailing, 8)
         }
-        .frame(width: 332, height: 40)
+        .frame(width: 328, height: 40)
         .clipShape(Capsule())
         .overlay(
             Capsule()

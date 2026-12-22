@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using NetGuard.Core;
 
 namespace NetGuard.Windows;
@@ -52,8 +53,8 @@ public partial class HudWindow : Window
             }
         };
 
-        _monitor.StateChanged += () => Dispatcher.Invoke(Render);
-        Render();
+        _monitor.StateChanged += () => Dispatcher.Invoke(() => Render(false));
+        Render(false);
     }
 
     public void PlaceTopRight()
@@ -83,12 +84,33 @@ public partial class HudWindow : Window
         try { DragMove(); } catch { }
     }
 
-    public void Render()
+    private bool _lastRenderedExpanded = true;
+
+    public void Render(bool animateTransition = false)
     {
         Topmost = _monitor.Settings.HudAlwaysOnTop;
         Opacity = _monitor.Settings.HudOpacity;
+        var expandedNow = _monitor.Settings.HudExpanded;
+        var shouldAnimate = animateTransition || (_lastRenderedExpanded != expandedNow);
+        _lastRenderedExpanded = expandedNow;
+
+        var content = expandedNow ? BuildExpandedCard() : BuildCompactPill();
         RootHost.Children.Clear();
-        RootHost.Children.Add(_monitor.Settings.HudExpanded ? BuildExpandedCard() : BuildCompactPill());
+        RootHost.Children.Add(content);
+
+        if (shouldAnimate && content is FrameworkElement fe)
+        {
+            var scale = new ScaleTransform(1.0, expandedNow ? 0.90 : 1.06);
+            fe.RenderTransformOrigin = new Point(0.5, 0.0);
+            fe.RenderTransform = scale;
+            fe.Opacity = 0.45;
+
+            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+            var dur = TimeSpan.FromMilliseconds(220);
+
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(expandedNow ? 0.90 : 1.06, 1.0, dur) { EasingFunction = ease });
+            fe.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.45, 1.0, dur) { EasingFunction = ease });
+        }
     }
 
     private UIElement BuildCompactPill()
@@ -164,8 +186,8 @@ public partial class HudWindow : Window
 
         var container = new Border
         {
-            Width = 324,
-            Height = 38,
+            Width = 336,
+            Height = 40,
             Background = UiHelpers.DarkAlpha(14, 17, 23, 0.94),
             BorderBrush = UiHelpers.GlassRimBrush(),
             BorderThickness = new Thickness(0.85),
@@ -266,9 +288,9 @@ public partial class HudWindow : Window
                 {
                     try { Clipboard.SetText(snap.ChatgptTrace.Ip); } catch { }
                     _copiedIp = true;
-                    Render();
+                    Render(false);
                     var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
-                    t.Tick += (_, _) => { t.Stop(); _copiedIp = false; Render(); };
+                    t.Tick += (_, _) => { t.Stop(); _copiedIp = false; Render(false); };
                     t.Start();
                 }, accentHex: _copiedIp ? RiskLevel.Safe.HexColor() : null, padding: new Thickness(6, 1, 6, 1), fontSize: 10);
                 copyBtn.ToolTip = L.T("复制出口 IP", "Copy Exit IP");

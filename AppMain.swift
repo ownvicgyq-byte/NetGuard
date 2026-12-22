@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import Combine
+import QuartzCore
 
 final class FloatingPanel: NSPanel {
     override var canBecomeKey: Bool { true }
@@ -18,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private var isExpanded = true
     private var isHudVisible = true
+    private var isAnimatingResize = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -32,7 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func windowDidMove(_ notification: Notification) {
-        guard let win = notification.object as? NSWindow, win == panel else { return }
+        guard !isAnimatingResize, let win = notification.object as? NSWindow, win == panel else { return }
         UserDefaults.standard.set(Double(win.frame.origin.x), forKey: "netguard.hudX")
         UserDefaults.standard.set(Double(win.frame.origin.y), forKey: "netguard.hudY")
     }
@@ -209,22 +211,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         resizePanelKeepingTopRight()
     }
 
-    private func resizePanelKeepingTopRight() {
+    private func resizePanelKeepingTopRight(animated: Bool = true) {
         guard let panel = panel, let contentView = hudHostingController?.view else { return }
         contentView.layoutSubtreeIfNeeded()
         let fitting = contentView.fittingSize
-        let targetWidth: CGFloat = isExpanded ? 328 : 332
+        let targetWidth: CGFloat = 328
         let targetHeight: CGFloat = isExpanded ? max(380, fitting.height) : 40
 
         let oldFrame = panel.frame
         let newOriginX = oldFrame.maxX - targetWidth
         let newOriginY = oldFrame.maxY - targetHeight
-        panel.setFrame(NSRect(x: newOriginX, y: newOriginY, width: targetWidth, height: targetHeight), display: true, animate: true)
+        let targetFrame = NSRect(x: newOriginX, y: newOriginY, width: targetWidth, height: targetHeight)
+
+        if abs(oldFrame.height - targetHeight) < 1 && abs(oldFrame.width - targetWidth) < 1 {
+            return
+        }
+
+        if !animated {
+            isAnimatingResize = true
+            panel.setFrame(targetFrame, display: true, animate: false)
+            isAnimatingResize = false
+            return
+        }
+
+        isAnimatingResize = true
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = 0.24
+            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+            ctx.allowsImplicitAnimation = true
+            panel.animator().setFrame(targetFrame, display: true)
+        }, completionHandler: { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.isAnimatingResize = false
+            }
+        })
     }
 
     private func setExpanded(_ expanded: Bool) {
+        guard isExpanded != expanded else { return }
         isExpanded = expanded
-        updateHudRootView()
+        withAnimation(.easeOut(duration: 0.22)) {
+            updateHudRootView()
+        }
         rebuildMenu()
     }
 

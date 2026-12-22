@@ -88,7 +88,7 @@ public partial class App : Application
         if (_monitor is null || _hudWindow is null) return;
         _monitor.Settings.HudExpanded = !_monitor.Settings.HudExpanded;
         _monitor.Settings.Save();
-        _hudWindow.Render();
+        _hudWindow.Render(true);
         RebuildTrayMenu();
     }
 
