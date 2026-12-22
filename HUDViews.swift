@@ -260,37 +260,20 @@ struct FloatingHUDView: View {
 
                 Spacer(minLength: 4)
 
-                HStack(spacing: 8) {
-                    Button(action: onOpenConsole) {
-                        Image(systemName: "sidebar.left")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundColor(NGTheme.textSecondary)
-                    }
-                    .buttonStyle(.plain)
-                    .help(L("打开控制台", "Open Console"))
+                HStack(spacing: 5) {
+                    hudIconButton(systemName: "sidebar.left", size: 10.5, hitSize: 24, help: L("打开控制台", "Open Console"), action: onOpenConsole)
 
-                    Button {
+                    hudIconButton(systemName: "arrow.clockwise", size: 10.5, hitSize: 24, help: L("立即全量检测", "Run Full Check")) {
                         Task { await monitor.checkNow(forceFull: true) }
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundColor(NGTheme.textSecondary)
                     }
-                    .buttonStyle(.plain)
-                    .help(L("立即全量检测", "Run Full Check"))
 
-                    Button(action: onToggleExpand) {
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundColor(NGTheme.textPrimary.opacity(0.8))
-                    }
-                    .buttonStyle(.plain)
-                    .help(L("展开卡片", "Expand HUD"))
+                    hudIconButton(systemName: "chevron.down", size: 11, hitSize: 24, foreground: NGTheme.textPrimary, highlighted: true, help: L("展开卡片", "Expand HUD"), action: onToggleExpand)
                 }
             }
-            .padding(.horizontal, 14)
+            .padding(.leading, 14)
+            .padding(.trailing, 8)
         }
-        .frame(width: 316, height: 38)
+        .frame(width: 332, height: 40)
         .clipShape(Capsule())
         .overlay(
             Capsule()
@@ -318,57 +301,43 @@ struct FloatingHUDView: View {
             WindowDragArea()
 
             VStack(alignment: .leading, spacing: 0) {
-                // Top Header Bar
-                ZStack {
-                    WindowDragArea()
-                    HStack(spacing: 8) {
-                        PulsingDot(color: riskColor, active: monitor.isChecking)
-                            .allowsHitTesting(false)
-                        Text(L("网络哨兵", "NetGuard"))
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundColor(NGTheme.textPrimary)
-                            .allowsHitTesting(false)
+                // Top Header Bar (no redundant inner drag layer competing with buttons)
+                HStack(spacing: 8) {
+                    PulsingDot(color: riskColor, active: monitor.isChecking)
+                        .allowsHitTesting(false)
+                    Text(L("网络哨兵", "NetGuard"))
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundColor(NGTheme.textPrimary)
+                        .allowsHitTesting(false)
 
-                        if let snap = monitor.snapshot {
-                            HStack(spacing: 4) {
-                                Text(snap.riskLevel.label(lang))
-                                    .font(.system(size: 10, weight: .semibold))
-                                Text("\(snap.riskScore)")
-                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
-                            }
-                            .foregroundColor(riskColor)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .background(riskColor.opacity(0.12))
-                            .clipShape(Capsule())
-                            .allowsHitTesting(false)
+                    if let snap = monitor.snapshot {
+                        HStack(spacing: 4) {
+                            Text(snap.riskLevel.label(lang))
+                                .font(.system(size: 10, weight: .semibold))
+                            Text("\(snap.riskScore)")
+                                .font(.system(size: 10, weight: .bold, design: .monospaced))
                         }
+                        .foregroundColor(riskColor)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(riskColor.opacity(0.12))
+                        .clipShape(Capsule())
+                        .allowsHitTesting(false)
+                    }
 
-                        Spacer()
+                    Spacer()
 
-                        HStack(spacing: 10) {
-                            Button(action: onToggleExpand) {
-                                Image(systemName: "chevron.up")
-                                    .font(.system(size: 10.5, weight: .semibold))
-                                    .foregroundColor(NGTheme.textSecondary)
-                            }
-                            .buttonStyle(.plain)
-                            .help(L("收起为极简胶囊", "Collapse to Pill"))
+                    HStack(spacing: 6) {
+                        hudIconButton(systemName: "chevron.up", size: 11, hitSize: 26, foreground: NGTheme.textPrimary, highlighted: true, help: L("收起为极简胶囊", "Collapse to Pill"), action: onToggleExpand)
 
-                            Button(action: onHide) {
-                                Image(systemName: "minus")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundColor(NGTheme.textMuted)
-                            }
-                            .buttonStyle(.plain)
-                            .help(L("隐藏到菜单栏", "Hide to Menu Bar"))
-                        }
+                        hudIconButton(systemName: "minus", size: 11, hitSize: 26, foreground: NGTheme.textSecondary, help: L("隐藏到菜单栏", "Hide to Menu Bar"), action: onHide)
                     }
                 }
-                .frame(height: 26)
-                .padding(.horizontal, 16)
-                .padding(.top, 12)
-                .padding(.bottom, 10)
+                .frame(height: 28)
+                .padding(.leading, 16)
+                .padding(.trailing, 12)
+                .padding(.top, 11)
+                .padding(.bottom, 9)
 
                 if let snap = monitor.snapshot {
                     // Hero Exit IP Section
@@ -393,6 +362,8 @@ struct FloatingHUDView: View {
                                     Image(systemName: monitor.copiedIP ? "checkmark" : "doc.on.doc")
                                         .font(.system(size: 10.5))
                                         .foregroundColor(monitor.copiedIP ? RiskLevel.safe.color : NGTheme.textMuted)
+                                        .frame(width: 24, height: 24)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
                                 .help(L("复制出口 IP", "Copy Exit IP"))
@@ -609,8 +580,12 @@ struct FloatingHUDView: View {
 
                             Button(action: onOpenTraffic) {
                                 Image(systemName: "chevron.right")
-                                    .font(.system(size: 9.5, weight: .semibold))
-                                    .foregroundColor(NGTheme.textMuted)
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundColor(NGTheme.textSecondary)
+                                    .frame(width: 24, height: 24)
+                                    .background(Color.white.opacity(0.05))
+                                    .clipShape(Circle())
+                                    .contentShape(Circle())
                             }
                             .buttonStyle(.plain)
                             .help(L("打开流量审计", "Open Traffic Audit"))
@@ -768,6 +743,28 @@ struct FloatingHUDView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16)
         .padding(.vertical, 9)
+    }
+
+    private func hudIconButton(
+        systemName: String,
+        size: CGFloat,
+        hitSize: CGFloat,
+        foreground: Color = NGTheme.textSecondary,
+        highlighted: Bool = false,
+        help: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: size, weight: .semibold))
+                .foregroundColor(foreground)
+                .frame(width: hitSize, height: hitSize)
+                .background(Color.white.opacity(highlighted ? 0.10 : 0.05))
+                .clipShape(Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
     }
 
     private func ghostButton(icon: String, title: String, accent: Color?, disabled: Bool = false, action: @escaping () -> Void) -> some View {

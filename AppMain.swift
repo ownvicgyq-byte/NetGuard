@@ -160,7 +160,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         panel.backgroundColor = .clear
         panel.hasShadow = true
         panel.isMovable = true
-        panel.isMovableByWindowBackground = true
+        panel.isMovableByWindowBackground = false
         panel.hidesOnDeactivate = false
 
         updateHudRootView()
@@ -213,8 +213,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard let panel = panel, let contentView = hudHostingController?.view else { return }
         contentView.layoutSubtreeIfNeeded()
         let fitting = contentView.fittingSize
-        let targetWidth: CGFloat = isExpanded ? 328 : 316
-        let targetHeight: CGFloat = isExpanded ? max(380, fitting.height) : 38
+        let targetWidth: CGFloat = isExpanded ? 328 : 332
+        let targetHeight: CGFloat = isExpanded ? max(380, fitting.height) : 40
 
         let oldFrame = panel.frame
         let newOriginX = oldFrame.maxX - targetWidth

@@ -70,10 +70,17 @@ public partial class HudWindow : Window
 
     private void OnDragMouseDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.LeftButton == MouseButtonState.Pressed)
+        if (e.LeftButton != MouseButtonState.Pressed) return;
+        if (e.OriginalSource is DependencyObject src)
         {
-            try { DragMove(); } catch { }
+            DependencyObject? cur = src;
+            while (cur is not null)
+            {
+                if (cur is System.Windows.Controls.Primitives.ButtonBase) return;
+                cur = VisualTreeHelper.GetParent(cur);
+            }
         }
+        try { DragMove(); } catch { }
     }
 
     public void Render()
